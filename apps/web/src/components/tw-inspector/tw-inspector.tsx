@@ -1454,6 +1454,7 @@ export class TwInspector {
       this.renderHead(node, isRoot),
       <div class="panel-body">
         <tw-component-panel />
+        <tw-part-panel />
         {isBranch(node)
           ? [
               this.renderBranchBasics(node, isRoot),

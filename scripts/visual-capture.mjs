@@ -45,7 +45,12 @@ for (const s of branches.STARTERS ?? []) {
   const forest = s.create();
   for (const tree of forest.trees) samples.push({ key: `starter-${s.id}/${slug(tree.name)}`, tree, kits: forest.kits });
 }
-const blueprints = branches.BLUEPRINTS.filter((b) => b.category !== 'SVG').map((b) => b.create());
+// Parts get a sample per slot below, so this one stays comparable with earlier captures.
+const blueprints = branches.BLUEPRINTS.filter((b) => b.category !== 'SVG' && b.category !== 'Parts').map((b) => b.create());
+for (const slot of branches.PART_SLOTS ?? []) {
+  const parts = branches.PARTS.filter((p) => p.slot === slot.id).map((p) => p.create());
+  samples.push({ key: `parts-${slot.id}`, tree: core.createTree(`${slot.plural}`, core.createBranch({ tag: 'body', type: 'root', name: 'Body', styles: { lg: { margin: '0' } }, children: parts })), kits: [basic] });
+}
 samples.push({ key: 'blueprints', tree: core.createTree('All blueprints', core.createBranch({ tag: 'body', type: 'root', name: 'Body', children: blueprints })), kits: [basic] });
 
 // A plain grey picture for every image, so remote images can't change or slow a capture.

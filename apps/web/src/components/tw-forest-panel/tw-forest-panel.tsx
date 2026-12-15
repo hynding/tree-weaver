@@ -66,11 +66,18 @@ export class TwForestPanel {
         })}
         <div class="row" style={{ marginTop: '8px' }}>
           <select class="select grow" aria-label="Template for the new tree" onChange={(e) => (this.template = (e.target as HTMLSelectElement).value)}>
-            {TEMPLATES.map((t) => (
+            {TEMPLATES.filter((t) => !t.group).map((t) => (
               <option value={t.id} selected={t.id === this.template} title={t.description}>
                 {t.label}
               </option>
             ))}
+            <optgroup label="Page layouts">
+              {TEMPLATES.filter((t) => t.group === 'Page layouts').map((t) => (
+                <option value={t.id} selected={t.id === this.template} title={t.description}>
+                  {t.label}
+                </option>
+              ))}
+            </optgroup>
           </select>
           <button class="btn primary" onClick={() => addTree(this.template)}>
             <Icon name="plus" /> Plant tree

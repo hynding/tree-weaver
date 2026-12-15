@@ -671,3 +671,47 @@ describe('versions counted from the newest', () => {
     expect(r.files['page.html']).toContain('>Hi</h1>');
   });
 });
+
+describe('tree-weaver parts', () => {
+  it('lists page layouts and parts, or one slot', async () => {
+    const all = await cli(['parts', '--json']);
+    expect(all.code).toBe(0);
+    const report = JSON.parse(all.out);
+    expect(report.layouts.map((l: { id: string }) => l.id)).toContain('blog-sidebar');
+    expect(report.parts.length).toBeGreaterThan(30);
+    const headers = await cli(['parts', '--slot', 'header']);
+    expect(headers.out).toContain('header-masthead');
+    expect(headers.out).not.toContain('footer-simple');
+    expect((await cli(['parts', '--slot', 'nope'])).code).toBe(2);
+  });
+
+  it('starts a page from a layout, swaps a part and moves the page to another layout', async () => {
+    const made = await cli(['new', 'blog.json', '--template', 'blog-sidebar']);
+    expect(made.code).toBe(0);
+    const shown = await cli(['parts', 'blog.json', '--json'], made.files);
+    const page = JSON.parse(shown.out);
+    expect(page.layout).toBe('blog-sidebar');
+    expect(page.areas.map((a: { part: string }) => a.part)).toEqual(['header-classic', 'content-post-list', 'sidebar-widgets', 'footer-columns']);
+
+    const swapped = await cli(['parts', 'blog.json', 'swap', page.areas[0].path, 'header-centered', '--no-version'], made.files);
+    expect(swapped.code).toBe(0);
+    expect(swapped.out).toContain('header-centered');
+    const after = JSON.parse((await cli(['parts', 'blog.json', '--json'], swapped.files)).out);
+    expect(after.areas[0]).toMatchObject({ area: 'header', part: 'header-centered' });
+
+    const moved = await cli(['parts', 'blog.json', 'layout', 'magazine', '--no-version', '--json'], swapped.files);
+    expect(moved.code).toBe(0);
+    const result = JSON.parse(moved.out);
+    expect(result.layout).toBe('magazine');
+    expect(result.added).toEqual(['hero-featured-posts', 'section-newsletter']);
+    expect(result.areas[0].part).toBe('header-centered');
+    expect((await cli(['validate', 'blog.json'], moved.files)).code).toBe(0);
+    expect((await cli(['parts', 'blog.json', 'swap', '/0/0', 'nope'], moved.files)).code).toBe(2);
+  });
+
+  it('says when a tree has no page layout', async () => {
+    const made = await cli(['new', 'home.json', '--template', 'landing']);
+    expect((await cli(['parts', 'home.json'], made.files)).out).toContain('no page layout');
+    expect((await cli(['parts', 'home.json', 'layout', 'saas'], made.files)).code).not.toBe(0);
+  });
+});

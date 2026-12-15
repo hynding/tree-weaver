@@ -65,6 +65,20 @@ export namespace Components {
     interface TwPalette {
     }
     /**
+     * Page layouts and parts in the inspector: the part the selection belongs to, with buttons to
+     * step through the other parts of its slot or browse them, and the page's layout, to move its
+     * parts into another one.
+     */
+    interface TwPartPanel {
+    }
+    /**
+     * The layouts and parts gallery: page layouts modelled on popular themes and sites, and the
+     * parts they are made of, each with a live preview. Plant a layout as a new tree or move the
+     * current page into it; insert a part, or swap the selected part for another of its slot.
+     */
+    interface TwPartsGallery {
+    }
+    /**
      * A full-window view of a tree as it ships: no outlines, handles or panels.
      */
     interface TwPreview {
@@ -205,6 +219,28 @@ declare global {
         new (): HTMLTwPaletteElement;
     };
     /**
+     * Page layouts and parts in the inspector: the part the selection belongs to, with buttons to
+     * step through the other parts of its slot or browse them, and the page's layout, to move its
+     * parts into another one.
+     */
+    interface HTMLTwPartPanelElement extends Components.TwPartPanel, HTMLStencilElement {
+    }
+    var HTMLTwPartPanelElement: {
+        prototype: HTMLTwPartPanelElement;
+        new (): HTMLTwPartPanelElement;
+    };
+    /**
+     * The layouts and parts gallery: page layouts modelled on popular themes and sites, and the
+     * parts they are made of, each with a live preview. Plant a layout as a new tree or move the
+     * current page into it; insert a part, or swap the selected part for another of its slot.
+     */
+    interface HTMLTwPartsGalleryElement extends Components.TwPartsGallery, HTMLStencilElement {
+    }
+    var HTMLTwPartsGalleryElement: {
+        prototype: HTMLTwPartsGalleryElement;
+        new (): HTMLTwPartsGalleryElement;
+    };
+    /**
      * A full-window view of a tree as it ships: no outlines, handles or panels.
      */
     interface HTMLTwPreviewElement extends Components.TwPreview, HTMLStencilElement {
@@ -288,6 +324,8 @@ declare global {
         "tw-kits-panel": HTMLTwKitsPanelElement;
         "tw-outline": HTMLTwOutlineElement;
         "tw-palette": HTMLTwPaletteElement;
+        "tw-part-panel": HTMLTwPartPanelElement;
+        "tw-parts-gallery": HTMLTwPartsGalleryElement;
         "tw-preview": HTMLTwPreviewElement;
         "tw-share-dialog": HTMLTwShareDialogElement;
         "tw-sidebar": HTMLTwSidebarElement;
@@ -357,6 +395,20 @@ declare namespace LocalJSX {
     interface TwPalette {
     }
     /**
+     * Page layouts and parts in the inspector: the part the selection belongs to, with buttons to
+     * step through the other parts of its slot or browse them, and the page's layout, to move its
+     * parts into another one.
+     */
+    interface TwPartPanel {
+    }
+    /**
+     * The layouts and parts gallery: page layouts modelled on popular themes and sites, and the
+     * parts they are made of, each with a live preview. Plant a layout as a new tree or move the
+     * current page into it; insert a part, or swap the selected part for another of its slot.
+     */
+    interface TwPartsGallery {
+    }
+    /**
      * A full-window view of a tree as it ships: no outlines, handles or panels.
      */
     interface TwPreview {
@@ -407,6 +459,8 @@ declare namespace LocalJSX {
         "tw-kits-panel": TwKitsPanel;
         "tw-outline": TwOutline;
         "tw-palette": TwPalette;
+        "tw-part-panel": TwPartPanel;
+        "tw-parts-gallery": TwPartsGallery;
         "tw-preview": TwPreview;
         "tw-share-dialog": TwShareDialog;
         "tw-sidebar": TwSidebar;
@@ -462,6 +516,18 @@ declare module "@stencil/core" {
              */
             "tw-outline": LocalJSX.IntrinsicElements["tw-outline"] & JSXBase.HTMLAttributes<HTMLTwOutlineElement>;
             "tw-palette": LocalJSX.IntrinsicElements["tw-palette"] & JSXBase.HTMLAttributes<HTMLTwPaletteElement>;
+            /**
+             * Page layouts and parts in the inspector: the part the selection belongs to, with buttons to
+             * step through the other parts of its slot or browse them, and the page's layout, to move its
+             * parts into another one.
+             */
+            "tw-part-panel": LocalJSX.IntrinsicElements["tw-part-panel"] & JSXBase.HTMLAttributes<HTMLTwPartPanelElement>;
+            /**
+             * The layouts and parts gallery: page layouts modelled on popular themes and sites, and the
+             * parts they are made of, each with a live preview. Plant a layout as a new tree or move the
+             * current page into it; insert a part, or swap the selected part for another of its slot.
+             */
+            "tw-parts-gallery": LocalJSX.IntrinsicElements["tw-parts-gallery"] & JSXBase.HTMLAttributes<HTMLTwPartsGalleryElement>;
             /**
              * A full-window view of a tree as it ships: no outlines, handles or panels.
              */

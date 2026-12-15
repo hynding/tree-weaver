@@ -1,5 +1,8 @@
 # Template gallery
 
+For single pages built from swappable headers, heroes, sidebars and footers (blog, magazine,
+SaaS, portfolio, docs, shop …), see [page layouts and parts](layouts.md).
+
 The template gallery starts a whole forest instead of a single tree. Each starter comes with:
 
 - **A theme kit** of design tokens (`--color-brand`, `--space-4`, `--text-xl`, `--radius-md`,
