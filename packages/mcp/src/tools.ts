@@ -76,6 +76,8 @@ import {
   expandShorthandDocument,
   findPageLayout,
   getPageLayout,
+  pageAreas,
+  partAt,
   getPart,
   getStarter,
   getTemplate,
@@ -678,7 +680,7 @@ export class Tools {
     const tree = pickTree(loaded.doc, args.tree);
     const describe = (root: Branch) => {
       const found = findPageLayout(root);
-      const areas = found ? found.branch.children.filter(isBranch).map((b) => ({ area: b.styles.lg?.['grid-area'] ?? null, part: partOf(b)?.id ?? null, id: b.id, path: pathOf(root, b.id) ?? '?' })) : [];
+      const areas = found ? pageAreas(found.branch).map((a) => ({ area: a.area ?? null, part: a.part?.id ?? null, id: a.content.id, path: pathOf(root, a.content.id) ?? '?' })) : [];
       const text = found
         ? `Layout ${found.layout.id} (grid ${pathOf(root, found.branch.id)}, #${found.branch.id}):\n${areas.map((a) => `  ${String(a.area ?? '-').padEnd(14)} ${String(a.part ?? '(not a part)').padEnd(24)} ${a.path}  #${a.id}`).join('\n')}`
         : 'This tree has no page layout. Create one with create_tree and a page layout template (catalog kind "parts").';
@@ -696,10 +698,18 @@ export class Tools {
       if (!args.target || !args.part) throw new ToolError('swap needs "target" (the part to replace: id or outline path) and "part" (a part id; catalog kind "parts")');
       const part = getPart(args.part);
       if (!part) throw new ToolError(`No part "${args.part}". Parts: ${PARTS.map((p) => p.id).join(', ')}`);
-      const { node, path } = resolveRef(tree.root, args.target);
-      const result = swapPart(tree.root, node.id, part.id);
+      const { node } = resolveRef(tree.root, args.target);
+      const hit = partAt(tree.root, node.id);
+      if (!hit) throw new ToolError(`"${args.target}" is not a part or inside one, so there is nothing to swap. page_parts "show" lists the page's parts.`);
+      const path = pathOf(tree.root, hit.branch.id) ?? args.target;
+      let result;
+      try {
+        result = swapPart(tree.root, hit.branch.id, part.id);
+      } catch (err) {
+        throw new ToolError(`${(err as Error).message}\nNothing was changed.`);
+      }
       root = result.root;
-      const old = partOf(node);
+      const old = hit.part;
       summary = `Swapped ${path}${old ? ` (${old.id})` : ''} for ${part.id} (#${result.branch.id}).${old && old.slot !== part.slot ? ` Note: that was a ${old.slot} and ${part.id} is a ${part.slot}.` : ''}`;
       extra = { id: result.branch.id, part: part.id };
     } else if (action === 'layout') {
@@ -707,9 +717,14 @@ export class Tools {
       if (!getPageLayout(args.layout)) throw new ToolError(`No page layout "${args.layout}". Layouts: ${PAGE_LAYOUTS.map((l) => l.id).join(', ')}`);
       const page = findPageLayout(tree.root);
       if (!page) throw new ToolError('This tree has no page layout to change. Create one with create_tree and a page layout template.');
-      const result = changePageLayout(tree.root, page.branch.id, args.layout);
+      let result;
+      try {
+        result = changePageLayout(tree.root, page.branch.id, args.layout);
+      } catch (err) {
+        throw new ToolError(`${(err as Error).message}\nNothing was changed.`);
+      }
       root = result.root;
-      const removed = result.removed.map((b) => partOf(b)?.id ?? b.name ?? b.tag);
+      const removed = result.removed.map((b) => partOf(b)?.id ?? (isBranch(b) ? (b.name ?? b.tag) : b.type));
       summary = `Moved the page to the ${args.layout} layout.${result.added.length ? ` Added ${result.added.map((p) => p.id).join(', ')}.` : ''}${removed.length ? ` Removed ${removed.join(', ')} (no area for them; restore_version brings them back).` : ''}`;
       extra = { added: result.added.map((p) => p.id), removed };
     } else throw new ToolError(`Unknown action "${action}": use show, swap or layout`);

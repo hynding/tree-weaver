@@ -1,4 +1,4 @@
-import { changePageLayout, getBlueprint, getPageLayout, getPart, getStarter, getTemplate, swapPart } from '@tree-weaver/branches';
+import { changePageLayout, getBlueprint, getPageLayout, getPart, getStarter, getTemplate, placeInPageLayout, swapPart } from '@tree-weaver/branches';
 import {
   addTableColumn,
   BASE_DISPLAY,
@@ -532,7 +532,8 @@ export function insertWithKits(node: TreeNode, kits: DesignKit[], targetId?: str
   const added = newKits(kits);
   try {
     const withKits = added.length ? { ...forest, kits: addKitsBeforeTokens(forest.kits, added) } : forest;
-    commit(updateTreeRoot(withKits, tree.id, (root) => insertNode(root, parentId, node, index)));
+    // In a page layout grid, a new child gets an area of its own instead of landing in a gutter.
+    commit(updateTreeRoot(withKits, tree.id, (root) => placeInPageLayout(insertNode(root, parentId, node, index), node.id)));
   } catch (err) {
     toast((err as Error).message, 'error');
     return;
@@ -753,7 +754,7 @@ export function changePageLayoutAt(gridId: string, layoutId: string): void {
   let done = false;
   editTree((root) => {
     const result = changePageLayout(root, gridId, layoutId);
-    removed = result.removed.map((b) => b.name ?? b.tag);
+    removed = result.removed.map((b) => (isBranch(b) ? (b.name ?? b.tag) : 'text'));
     added = result.added.map((p) => p.label);
     done = true;
     return result.root;

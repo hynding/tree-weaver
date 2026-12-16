@@ -105,6 +105,17 @@ export class TwPartsGallery {
     );
   }
 
+  /** Insert a part: on a page layout, beside the selected part (or into the grid), else into the selection. */
+  private insert(p: Part) {
+    const tree = currentTree();
+    const page = tree && state.selectedId ? findPageLayout(tree.root, state.selectedId) : tree ? findPageLayout(tree.root) : null;
+    if (!tree || !page) return insertBlueprint(p.id);
+    const around = state.selectedId ? findPart(tree.root, state.selectedId) : null;
+    const child = around && page.branch.children.find((c) => c.id === around.branch.id || (c.kind === 'branch' && c.children.some((g) => g.id === around.branch.id)));
+    if (child) insertBlueprint(p.id, child.id, 'after');
+    else insertBlueprint(p.id, page.branch.id, 'inside');
+  }
+
   private renderPart(p: Part, target: { id: string; part: Part } | null) {
     const pad = p.slot === 'content' || p.slot === 'sidebar';
     const make = () => {
@@ -133,7 +144,7 @@ export class TwPartsGallery {
             </button>
           )
         ) : (
-          <button class="btn primary" onClick={() => (this.close(), insertBlueprint(p.id))}>
+          <button class="btn primary" onClick={() => (this.close(), this.insert(p))}>
             <Icon name="plus" /> Insert
           </button>
         )}

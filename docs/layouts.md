@@ -25,7 +25,8 @@ names or artwork.
 | `story`: Long-form story | Long-form reading platforms | header (Minimal), main (Article), newsletter, footer |
 | `local`: Restaurant | Restaurant, café and local business themes | header (Centered), hero (Cover image), menu, reviews, visit, footer (Centered) |
 
-Sidebars sit beside the content on desktops and drop below it on tablets and phones. Full-width
+Sidebars sit beside the content on desktops and drop below it on tablets and phones, except the
+documentation menu, which moves above the guide so readers can find their way first. Full-width
 bands (headers, heroes, sections, footers) span the whole grid and center their content in a
 container. Every layout passes the [layout checks](checks.md) on every display.
 
@@ -52,9 +53,19 @@ follow its tokens. A part's root branch has `type: "part:<id>"` and the layout g
 - **Swap a part**: the new part takes the old one's place in the grid (its `grid-area`, `order` and
   other placement styles on every display) and its heading level, so a hero's `<h1>` stays an `<h1>`.
   The content of the old part is replaced; undo brings it back.
-- **Change the layout**: parts already on the page move into the new layout's areas of the same slot
-  (an area of the same name first). Areas left empty get the layout's own part, and parts the new
-  layout has no area for are removed. Headings follow the area, so the page keeps one `<h1>`.
+- **Change the layout**: parts already on the page move into the new layout's areas of the same slot:
+  an area of the same name first, then the area the part is the default for, then any free one.
+  Areas left empty get the layout's own part, and parts the new layout has no area for are removed
+  (undo brings them back). Anything in the grid that isn't a part, such as text or your own
+  branches, stays, in a full-width row before the footer. Headings follow the area, so the page
+  keeps one `<h1>`.
+- **Adding to a page**: a part or branch added to the layout grid gets an empty area of its slot,
+  or a new row of its own (before the footer, full width for bands, in the content columns for
+  content and sidebars), so nothing lands in a gutter.
+- **Component instances**: a part saved as a [component](components.md) swaps and moves like any
+  other. An instance takes its styles from its component, so the layout places it through a small
+  wrapper (`type: "layout-area"`) that holds the grid area; its headings stay as the component has
+  them.
 
 ## In the editor
 

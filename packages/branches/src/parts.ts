@@ -3,6 +3,8 @@ import {
   createLeaf,
   createTree,
   findNode,
+  findParent,
+  instanceRoleIn,
   isBranch,
   text,
   updateNode,
@@ -808,6 +810,21 @@ export function findPart(root: Branch, id: string): { branch: Branch; part: Part
   return hit && { branch: hit.branch, part: hit.value };
 }
 
+/**
+ * The part to swap for node `id`: the part that holds it, or, for a page layout's area wrapper,
+ * the part inside it.
+ */
+export function partAt(root: Branch, id: string): { branch: Branch; part: Part } | null {
+  const hit = findPart(root, id);
+  if (hit) return hit;
+  const node = findNode(root, id);
+  if (node && isBranch(node) && node.type === 'layout-area' && node.children.length === 1) {
+    const part = partOf(node.children[0]);
+    if (part) return { branch: node.children[0] as Branch, part };
+  }
+  return null;
+}
+
 /** The page layout grid that holds node `id`, or else the first one in the tree. */
 export function findPageLayout(root: Branch, id?: string): { branch: Branch; layout: PageLayout } | null {
   if (id) {
@@ -873,8 +890,10 @@ function keepPlacement(from: Branch, to: Branch): Branch {
 }
 
 /**
- * Replace the branch `id` with a fresh copy of part `partId`. The new part keeps the old one's
- * place in a grid (grid area, order …) and its heading level (an `<h1>` hero stays an `<h1>`).
+ * Replace the part `id` (a branch made from a part, or an instance of a component saved from one)
+ * with a fresh copy of part `partId`. The new part keeps the old one's place in a grid (grid area,
+ * order …) and its heading level (an `<h1>` hero stays an `<h1>`). Branches that aren't parts, and
+ * branches inside a component instance (which follow their component), are refused.
  */
 export function swapPart(root: Branch, id: string, partId: string): { root: Branch; branch: Branch } {
   const target = findNode(root, id);
@@ -882,14 +901,19 @@ export function swapPart(root: Branch, id: string, partId: string): { root: Bran
   if (!target || !isBranch(target)) throw new Error(`No branch "${id}" in the tree`);
   if (!part) throw new Error(`No part "${partId}". Parts: ${PARTS.map((x) => x.id).join(', ')}`);
   if (target.id === root.id) throw new Error('The tree root cannot be swapped for a part');
+  if (instanceRoleIn(root, id) === 'inside') throw new Error('This branch is inside a component instance, which follows its component: swap the instance itself, or edit the component');
+  if (!partOf(target)) throw new Error(`${target.name ? `"${target.name}"` : `<${target.tag}>`} is not a part (a header, hero, content, sidebar, section or footer from a page layout), so there is nothing to swap`);
   const branch = keepPlacement(target, withTopHeading(part.create(), topHeading(target)));
   return { root: updateNode(root, id, () => branch), branch };
 }
 
 /* ---------------------------------------------------------- page layouts */
 
-/** A gutter column: at least the page padding, growing to center the content. */
-const GUTTER = `minmax(${s(3)}, 1fr)`;
+/**
+ * A gutter column, growing to center the content. The column gap beside it is the page's side
+ * margin, so the gap is the page padding on smaller displays.
+ */
+const GUTTER = 'minmax(0, 1fr)';
 const areas = (rows: string[][]): string => rows.map((r) => `"${r.join(' ')}"`).join(' ');
 /** Full-width rows span every column; others are written out. */
 const rows = (cols: number, spec: (string | string[])[]): string => areas(spec.map((r) => (Array.isArray(r) ? r : Array.from({ length: cols }, () => r))));
@@ -908,12 +932,36 @@ function layoutGrid(byDisplay: Partial<Record<DisplayId, { columns: string[]; ro
   for (const [display, spec] of Object.entries(byDisplay) as [DisplayId, { columns: string[]; rows: (string | string[])[] }][]) {
     styles[display] = { 'grid-template-columns': spec.columns.join(' '), 'grid-template-areas': rows(spec.columns.length, spec.rows) };
   }
-  styles.lg = { display: 'grid', 'column-gap': s(5), 'row-gap': '0', 'align-items': 'start', 'min-height': '100vh', 'grid-template-rows': 'auto', ...styles.lg };
+  styles.lg = { display: 'grid', 'column-gap': s(5), 'row-gap': '0', 'align-items': 'start', ...styles.lg };
+  styles.tablet = { ...styles.tablet, 'column-gap': s(3) };
   return styles;
+}
+
+/** Marks a wrapper that places a component instance (or text) in a page layout's grid area. */
+export const AREA_TYPE = 'layout-area';
+
+/** A grid child's own content: the branch, or what an area wrapper holds. */
+const inner = (child: TreeNode): TreeNode => (isBranch(child) && child.type === AREA_TYPE && child.children.length === 1 ? child.children[0] : child);
+const areaName = (child: TreeNode): string | undefined => (isBranch(child) ? child.styles.lg?.['grid-area'] : undefined);
+
+/** The children of a page layout grid, with the part each holds and the area it is in. */
+export function pageAreas(grid: Branch): { node: TreeNode; content: TreeNode; part: Part | undefined; area: string | undefined }[] {
+  return grid.children.map((node) => ({ node, content: inner(node), part: partOf(inner(node)), area: areaName(node) }));
+}
+
+/**
+ * Put a grid child into an area. A component instance takes its styles from its component, so it
+ * (like a text leaf) goes in a wrapper that holds the area instead.
+ */
+function intoArea(area: string, node: TreeNode): Branch {
+  if (isBranch(node) && node.type === AREA_TYPE) return { ...node, name: `${area} area`, styles: { lg: { ...node.styles.lg, 'grid-area': area } } };
+  if (!isBranch(node) || node.instance) return el('div', lg({ 'grid-area': area, 'min-width': '0' }), [node], { type: AREA_TYPE, name: `${area} area` });
+  return placeArea({ area, slot: 'section', part: '' }, node);
 }
 
 /** Areas outside the main/aside rows stretch: full-width bands fill their row. */
 function placeArea(area: LayoutArea, branch: Branch): Branch {
+  if (branch.instance) return intoArea(area.area, branch);
   const styles: DisplayStyles = { ...branch.styles };
   for (const display of Object.keys(styles) as DisplayId[]) {
     const rest = Object.fromEntries(Object.entries(styles[display] ?? {}).filter(([k]) => !PLACEMENT.includes(k)));
@@ -1107,32 +1155,145 @@ export function getPageLayout(id: string): PageLayout | undefined {
   return PAGE_LAYOUTS.find((l) => l.id === id);
 }
 
+/** Headings can't move inside a component instance: it follows its component. */
+const shiftable = (node: TreeNode): boolean => !(isBranch(node) && node.instance);
+
+/** Demote extra `<h1>`s among a grid's children so the page keeps one (instances can't move, so they keep theirs first). */
+function oneH1(children: TreeNode[]): TreeNode[] {
+  const holders = children.map((c, i) => ({ i, content: inner(c), top: topHeading(inner(c)) })).filter((x) => x.top === 1);
+  if (holders.length < 2) return children;
+  const keep = holders.find((x) => !shiftable(x.content)) ?? holders[0];
+  return children.map((c, i) => {
+    const h = holders.find((x) => x.i === i);
+    if (!h || h === keep || !shiftable(h.content)) return c;
+    const shifted = shiftHeadings(h.content, 1);
+    return c === h.content ? shifted : { ...(c as Branch), children: [shifted] };
+  });
+}
+
+/** Parse `grid-template-areas` into rows of cell names. */
+const parseAreas = (value: string | undefined): string[][] => (value?.match(/"[^"]*"/g) ?? []).map((r) => r.slice(1, -1).trim().split(/\s+/));
+
+/**
+ * Give a grid child an area of its own: a new row in `grid-template-areas` on every display,
+ * placed before the row of the next child that has an area. Bands (headers, heroes, sections,
+ * footers) span the whole row; content and sidebars take the columns of the page's content row.
+ */
+function addAreaRow(grid: Branch, childIndex: number, area: string, slot: PartSlot): Branch {
+  const wide = slot !== 'content' && slot !== 'sidebar';
+  const contentAreas = new Set(pageAreas(grid).filter((a) => a.part && (a.part.slot === 'content' || a.part.slot === 'sidebar') && a.area).map((a) => a.area!));
+  const nextArea = grid.children.slice(childIndex + 1).map(areaName).find(Boolean);
+  const styles: DisplayStyles = { ...grid.styles };
+  for (const [display, map] of Object.entries(grid.styles) as [DisplayId, StyleMap][]) {
+    const rowsNow = parseAreas(map?.['grid-template-areas']);
+    if (!rowsNow.length) continue;
+    const cols = rowsNow[0].length;
+    const model = wide ? null : rowsNow.find((r) => r.some((c) => contentAreas.has(c)));
+    const row = model ? model.map((c) => (c === '.' ? '.' : area)) : Array.from({ length: cols }, () => area);
+    const at = nextArea ? rowsNow.findIndex((r) => r.includes(nextArea)) : -1;
+    rowsNow.splice(at < 0 ? rowsNow.length : at, 0, row);
+    styles[display] = { ...map, 'grid-template-areas': areas(rowsNow) };
+  }
+  return { ...grid, styles };
+}
+
+const uniqueArea = (grid: Branch, base: string): string => {
+  const taken = new Set([...Object.values(grid.styles).flatMap((m) => parseAreas(m?.['grid-template-areas']).flat()), ...grid.children.map(areaName).filter(Boolean)]);
+  if (!taken.has(base)) return base;
+  let n = 2;
+  while (taken.has(`${base}-${n}`)) n++;
+  return `${base}-${n}`;
+};
+
+/**
+ * Place node `id` in its page layout grid, when it is a child of one without an area (just
+ * inserted, for example): an empty area of its slot if the layout has one, otherwise a new row of
+ * its own. Anything else is left as it is.
+ */
+export function placeInPageLayout(root: Branch, id: string): Branch {
+  const hit = findParent(root, id);
+  if (!hit || !layoutOf(hit.parent) || instanceRoleIn(root, hit.parent.id) === 'inside') return root;
+  let grid = hit.parent;
+  let index = hit.index;
+  const node = grid.children[index];
+  if (areaName(node)) return root;
+  // Added after the footer (the end of the grid): it goes in before the footer instead.
+  const footerAt = grid.children.findIndex((c) => partOf(inner(c))?.slot === 'footer');
+  if (footerAt >= 0 && footerAt < index && partOf(inner(node))?.slot !== 'footer') {
+    const rest = grid.children.filter((_, i) => i !== index);
+    grid = { ...grid, children: [...rest.slice(0, footerAt), node, ...rest.slice(footerAt)] };
+    index = footerAt;
+  }
+  const layout = layoutOf(grid)!;
+  const part = partOf(inner(node));
+  const slot = part?.slot ?? 'section';
+  const used = new Set(grid.children.map(areaName).filter(Boolean));
+  const named = new Set(Object.values(grid.styles).flatMap((m) => parseAreas(m?.['grid-template-areas']).flat()));
+  const free = layout.areas.find((a) => a.slot === slot && !used.has(a.area) && named.has(a.area));
+  let nextGrid = grid;
+  let area = free?.area;
+  if (!area) {
+    area = uniqueArea(grid, part ? slot : 'area');
+    nextGrid = addAreaRow(grid, index, area, slot);
+  }
+  const placed = free?.headingTop && shiftable(node) ? withTopHeading(node, free.headingTop) : node;
+  const children = oneH1(nextGrid.children.map((c, i) => (i === index ? intoArea(area!, placed) : c)));
+  return updateNode(root, grid.id, () => ({ ...nextGrid, children }));
+}
+
 /**
  * Rearrange the page layout grid `gridId` into layout `layoutId`. Parts already on the page move
- * into the new layout's areas of the same slot (in order, preferring the area of the same name);
- * areas left empty get the layout's own parts. Parts the new layout has no room for are removed and
- * listed in `removed`, so the editor can say what an undo would bring back.
+ * into the new layout's areas of the same slot: first an area of the same name, then the area whose
+ * own part it is, then the next free one. Areas left empty get the layout's own parts. Parts the new
+ * layout has no room for are removed and listed in `removed`, so the editor can say what an undo
+ * would bring back. Anything in the grid that isn't a part (text, other branches) stays, in rows of
+ * its own before the footer. Headings follow the areas, so the page keeps one `<h1>`; component
+ * instances are placed through a wrapper, since they take their styles from their component.
  */
-export function changePageLayout(root: Branch, gridId: string, layoutId: string): { root: Branch; added: Part[]; removed: Branch[] } {
+export function changePageLayout(root: Branch, gridId: string, layoutId: string): { root: Branch; added: Part[]; removed: TreeNode[] } {
   const layout = getPageLayout(layoutId);
   const gridNode = findNode(root, gridId);
   if (!layout) throw new Error(`No page layout "${layoutId}". Layouts: ${PAGE_LAYOUTS.map((l) => l.id).join(', ')}`);
   if (!gridNode || !isBranch(gridNode)) throw new Error(`No branch "${gridId}" in the tree`);
-  const pool = gridNode.children.filter(isBranch).map((b) => ({ branch: b, part: partOf(b), area: b.styles.lg?.['grid-area'], used: false }));
-  const added: Part[] = [];
-  const pick = (a: LayoutArea) => pool.find((x) => !x.used && x.part?.slot === a.slot && x.area === a.area) ?? pool.find((x) => !x.used && x.part?.slot === a.slot && !layout.areas.some((o) => o.area === x.area && o.slot === a.slot));
-  const children = layout.areas.map((a) => {
-    const hit = pick(a) ?? pool.find((x) => !x.used && x.part?.slot === a.slot);
-    if (hit) {
-      hit.used = true;
-      // Headings follow the area: the content of a page with a hero starts at <h2>, without one at <h1>.
-      return placeArea(a, withTopHeading(hit.branch, a.headingTop ?? topHeading(getPart(a.part)!.create())));
+  if (instanceRoleIn(root, gridId)) throw new Error('This grid is part of a component instance, which follows its component: change the layout in the component');
+  const pool = pageAreas(gridNode).map((x) => ({ ...x, used: false }));
+  const assigned = new Map<string, (typeof pool)[number]>();
+  const claim = (match: (a: LayoutArea, x: (typeof pool)[number]) => boolean) => {
+    for (const a of layout.areas) {
+      if (assigned.has(a.area)) continue;
+      const hit = pool.find((x) => !x.used && x.part?.slot === a.slot && match(a, x));
+      if (hit) {
+        hit.used = true;
+        assigned.set(a.area, hit);
+      }
     }
+  };
+  claim((a, x) => x.area === a.area);
+  claim((a, x) => x.part!.id === a.part);
+  claim(() => true);
+  const added: Part[] = [];
+  const children: TreeNode[] = layout.areas.map((a) => {
+    const hit = assigned.get(a.area);
+    // Headings follow the area: the content of a page with a hero starts at <h2>, without one at <h1>.
+    const level = a.headingTop ?? topHeading(getPart(a.part)!.create());
+    if (hit) return intoArea(a.area, shiftable(hit.content) ? withTopHeading(hit.content, level) : hit.content);
     const part = getPart(a.part)!;
     added.push(part);
     return placeArea(a, withTopHeading(part.create(), a.headingTop));
   });
-  const removed = pool.filter((x) => !x.used).map((x) => x.branch);
-  const next: Branch = { ...gridNode, type: LAYOUT_TYPE_PREFIX + layout.id, name: `${layout.label} layout`, styles: cloneStyles(layout.grid), children };
+  const removed = pool.filter((x) => !x.used && x.part).map((x) => x.content);
+  let next: Branch = { ...gridNode, type: LAYOUT_TYPE_PREFIX + layout.id, name: `${layout.label} layout`, styles: cloneStyles(layout.grid), children };
+  // Text and branches that aren't parts keep a row each, before the footer.
+  const footerAt = layout.areas.findIndex((a) => a.slot === 'footer');
+  for (const x of pool.filter((p) => !p.used && !p.part)) {
+    if (!isBranch(x.content) && x.content.type === 'text' && !x.content.value.trim()) continue;
+    const at = footerAt < 0 ? next.children.length : next.children.findIndex((c) => areaName(c) === layout.areas[footerAt].area);
+    const index = at < 0 ? next.children.length : at;
+    const area = uniqueArea(next, 'area');
+    next = { ...next, children: [...next.children.slice(0, index), x.content, ...next.children.slice(index)] };
+    next = addAreaRow(next, index, area, 'section');
+    next = { ...next, children: next.children.map((c, i) => (i === index ? intoArea(area, c) : c)) };
+  }
+  next = { ...next, children: oneH1(next.children) };
   return { root: updateNode(root, gridId, () => next), added, removed };
 }

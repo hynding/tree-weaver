@@ -1,4 +1,4 @@
-import { checkTree, findNode, isBranch, validateDocument, walk, type Branch } from '@tree-weaver/core';
+import { checkTree, createBranch, createForest, findNode, insertNode, isBranch, removeNode, saveComponent, syncInstances, text, validateDocument, walk, type Branch, type Forest } from '@tree-weaver/core';
 import { exportComponent, exportTree } from '@tree-weaver/formats';
 import { describe, expect, it } from 'vitest';
 import {
@@ -10,6 +10,8 @@ import {
   getPart,
   getTemplate,
   PAGE_LAYOUTS,
+  pageAreas,
+  placeInPageLayout,
   PART_SLOTS,
   PARTS,
   partOf,
@@ -209,5 +211,124 @@ describe('changePageLayout', () => {
     const there = changePageLayout(tree.root, gridNode.id, 'business').root;
     const back = changePageLayout(there, gridNode.id, 'magazine').root;
     expect((findPageLayout(back)!.branch.children as Branch[]).map(areaOf)).toEqual(getPageLayout('magazine')!.areas.map((a) => a.area));
+  });
+});
+
+describe('review fixes', () => {
+  const forestWith = (layoutId: string) => {
+    const tree = getPageLayout(layoutId)!.create();
+    return createForest('F', [tree]);
+  };
+  const gridOf = (forest: Forest) => findPageLayout(forest.trees[0].root)!.branch;
+  const asInstance = (forest: Forest, area: string) => {
+    const child = (gridOf(forest).children as Branch[]).find((c) => areaOf(c) === area)!;
+    return saveComponent(forest, forest.trees[0].id, child.id, `Saved ${area}`)!.forest;
+  };
+  const h1Count = (root: Branch) => {
+    let n = 0;
+    walk(root, (x) => void (isBranch(x) && x.tag === 'h1' && n++));
+    return n;
+  };
+
+  it('places component instances through a wrapper that survives syncing', () => {
+    let forest = asInstance(forestWith('blog-sidebar'), 'aside');
+    const grid = gridOf(forest);
+    const { root } = changePageLayout(forest.trees[0].root, grid.id, 'docs');
+    forest = syncInstances({ ...forest, trees: [{ ...forest.trees[0], root }] });
+    const areasNow = pageAreas(findPageLayout(forest.trees[0].root)!.branch);
+    const sidebar = areasNow.find((a) => a.content.kind === 'branch' && a.content.instance)!;
+    expect(sidebar.node.kind === 'branch' && sidebar.node.type).toBe('layout-area');
+    expect(['nav', 'toc']).toContain(sidebar.area);
+    expect(areasNow.every((a) => a.area)).toBe(true);
+    expect(sidebar.part?.id).toBe('sidebar-widgets');
+    expect(validateDocument({ format: 'tree-weaver', version: 1, forest: JSON.parse(JSON.stringify(forest)) }).errors).toEqual([]);
+  });
+
+  it('keeps one h1 when an instance holds one that cannot move', () => {
+    const forest = asInstance(forestWith('blog-sidebar'), 'main');
+    const { root } = changePageLayout(forest.trees[0].root, gridOf(forest).id, 'magazine');
+    expect(h1Count(syncInstances({ ...forest, trees: [{ ...forest.trees[0], root }] }).trees[0].root)).toBe(1);
+  });
+
+  it('refuses to swap inside a component instance, or a branch that is not a part', () => {
+    const forest = asInstance(forestWith('saas'), 'hero');
+    const root = forest.trees[0].root;
+    const inst = (gridOf(forest).children as Branch[]).find((c) => c.instance)!;
+    const inside = inst.children.find(isBranch)!;
+    expect(() => swapPart(root, inside.id, 'hero-split')).toThrow(/component instance/);
+    expect(() => swapPart(root, gridOf(forest).id, 'footer-simple')).toThrow(/not a part/);
+    // The instance itself can be swapped for a plain part.
+    expect(partOf(swapPart(root, inst.id, 'hero-split').branch)?.id).toBe('hero-split');
+  });
+
+  it('gives inserted parts an area: a free one of their slot, or a new row before the footer', () => {
+    const tree = getPageLayout('business')!.create();
+    const grid = findPageLayout(tree.root)!.branch;
+    // A section added at the end goes in before the footer, in a full-width row.
+    let root = insertNode(tree.root, grid.id, getPart('section-pricing')!.create());
+    const added = (findNode(root, grid.id) as Branch).children.at(-1)!;
+    root = placeInPageLayout(root, added.id);
+    let g = findNode(root, grid.id) as Branch;
+    const kids = g.children as Branch[];
+    expect(partOf(kids.at(-1))?.slot).toBe('footer');
+    expect(areaOf(kids.at(-2)!)).toBe('section');
+    const rowsNow = g.styles.lg!['grid-template-areas']!.match(/"[^"]*"/g)!;
+    expect(rowsNow.at(-2)).toBe('"section"');
+    expect(checkTree({ ...tree, root }).issues.filter((i) => i.severity === 'error' || i.severity === 'warning')).toEqual([]);
+
+    // On a page with gutters, a second sidebar takes the content columns, not a gutter.
+    const blog = getPageLayout('blog-sidebar')!.create();
+    const bgrid = findPageLayout(blog.root)!.branch;
+    const side = getPart('sidebar-profile')!.create();
+    root = placeInPageLayout(insertNode(blog.root, bgrid.id, side, 3), side.id);
+    g = findNode(root, bgrid.id) as Branch;
+    expect(g.styles.lg!['grid-template-areas']).toContain('". sidebar sidebar ."');
+    expect(g.styles.tablet!['grid-template-areas']).toContain('". sidebar ."');
+
+    // A free area of the slot is used first.
+    const saas = getPageLayout('saas')!.create();
+    const sgrid = findPageLayout(saas.root)!.branch;
+    const logos = (sgrid.children as Branch[]).find((c) => areaOf(c) === 'logos')!;
+    root = removeNode(saas.root, logos.id);
+    const strip = getPart('section-logos')!.create();
+    root = placeInPageLayout(insertNode(root, sgrid.id, strip, 2), strip.id);
+    expect(areaOf(findNode(root, strip.id) as Branch)).toBe('logos');
+  });
+
+  it('keeps text and other branches when the layout changes, and matches parts to their own areas', () => {
+    const tree = getPageLayout('business')!.create();
+    const grid = findPageLayout(tree.root)!.branch;
+    const kids = grid.children as Branch[];
+    // Remove the numbers band; add a note and a text leaf.
+    let root = removeNode(tree.root, kids[3].id);
+    root = insertNode(root, grid.id, createBranch({ tag: 'p', children: [text('A note')] }), 1);
+    root = insertNode(root, grid.id, text('Loose text'), 1);
+    const { root: next, removed, added } = changePageLayout(root, grid.id, 'saas');
+    const listed = pageAreas(findNode(next, grid.id) as Branch);
+    expect(listed.filter((a) => a.part?.id === 'section-features').map((a) => a.area)).toEqual(['features']);
+    expect(listed.some((a) => a.content.kind === 'branch' && a.content.tag === 'p')).toBe(true);
+    expect(listed.some((a) => a.content.kind === 'leaf')).toBe(true);
+    expect(listed.every((a) => a.area)).toBe(true);
+    expect(partOf(listed.at(-1)!.content)?.slot).toBe('footer');
+    expect(removed).toEqual([]);
+    expect(added.map((p) => p.id)).toEqual(['section-faq']);
+    expect(checkTree({ ...tree, root: next }).issues.filter((i) => i.severity === 'error')).toEqual([]);
+
+    // A part goes to the area it is the default for before any other free area.
+    const local = getPageLayout('local')!.create();
+    const lgrid = findPageLayout(local.root)!.branch;
+    const moved = pageAreas(findNode(changePageLayout(local.root, lgrid.id, 'business').root, lgrid.id) as Branch);
+    expect(moved.find((a) => a.part?.id === 'section-testimonials')?.area).toBe('testimonials');
+  });
+
+  it('keeps phone margins the same for bands and content', () => {
+    for (const l of PAGE_LAYOUTS) {
+      const cols = l.grid.lg!['grid-template-columns']!;
+      if (cols.includes(' ')) {
+        expect(cols.startsWith('minmax(0, 1fr)'), l.id).toBe(true);
+        expect(l.grid.tablet?.['column-gap']).toBe('var(--tw-space-3, 1rem)');
+      }
+      expect(l.grid.lg!['min-height']).toBeUndefined();
+    }
   });
 });

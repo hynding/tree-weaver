@@ -401,6 +401,9 @@ describe('Tree Weaver MCP server', () => {
     expect(file('blog.json').tree.root.children[0].type).toBe('layout:portfolio');
 
     expect((await call('page_parts', { path: 'blog.json', action: 'swap', target: areas[0].id, part: 'nope' })).text).toContain('No part "nope"');
+    const notPart = await call('page_parts', { path: 'blog.json', action: 'swap', target: '/0', part: 'footer-simple' });
+    expect(notPart.isError).toBe(true);
+    expect(notPart.text).toContain('not a part');
     expect((await call('page_parts', { path: 'blog.json', action: 'layout', layout: 'nope' })).text).toContain('No page layout');
   });
 });

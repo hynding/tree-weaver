@@ -709,6 +709,38 @@ describe('tree-weaver parts', () => {
     expect((await cli(['parts', 'blog.json', 'swap', '/0/0', 'nope'], moved.files)).code).toBe(2);
   });
 
+  it('swaps the part around a node, and refuses branches that are not parts or sit inside an instance', async () => {
+    const made = await cli(['new', 'site.json', '--template', 'saas', '--forest']);
+    const page = JSON.parse((await cli(['parts', 'site.json', '--json'], made.files)).out);
+    // The grid itself is not a part.
+    const grid = await cli(['parts', 'site.json', 'swap', '/0', 'footer-simple', '--no-version'], made.files);
+    expect(grid.code).not.toBe(0);
+    expect(grid.err).toContain('not a part');
+    // A heading inside the hero swaps the hero.
+    const inside = await cli(['parts', 'site.json', 'swap', `${page.areas[1].path}/0`, 'hero-split', '--no-version', '--json'], made.files);
+    expect(inside.code).toBe(0);
+    expect(JSON.parse(inside.out).path).toBe(page.areas[1].path);
+    // Inside an instance's header, the swap takes the whole instance (the header is its root).
+    const savedHeader = await cli(['components', 'site.json', 'save', page.areas[0].id, '-n', 'Header', '--no-version'], inside.files);
+    const hdoc = JSON.parse(savedHeader.files['site.json']);
+    const header = hdoc.forest.trees[0].root.children[0].children[0];
+    expect(header.instance).toBeTruthy();
+    const whole = await cli(['parts', 'site.json', 'swap', header.children[0].id, 'header-classic', '--no-version', '--json'], savedHeader.files);
+    expect(whole.code).toBe(0);
+    expect(JSON.parse(whole.out).path).toBe('/0/0');
+    // Save the whole page grid as a component: its parts follow the component and can't be swapped.
+    const saved = await cli(['components', 'site.json', 'save', '/0', '-n', 'Page', '--no-version'], inside.files);
+    expect(saved.code).toBe(0);
+    const doc = JSON.parse(saved.files['site.json']);
+    const gridInst = doc.forest.trees[0].root.children[0];
+    expect(gridInst.instance).toBeTruthy();
+    const refused = await cli(['parts', 'site.json', 'swap', gridInst.children[1].id, 'hero-centered', '--no-version'], saved.files);
+    expect(refused.code).not.toBe(0);
+    expect(refused.err).toContain('component instance');
+    expect(refused.files['site.json']).toBe(saved.files['site.json']);
+    expect((await cli(['parts', 'site.json', 'layout', 'portfolio', '--no-version'], saved.files)).code).not.toBe(0);
+  });
+
   it('says when a tree has no page layout', async () => {
     const made = await cli(['new', 'home.json', '--template', 'landing']);
     expect((await cli(['parts', 'home.json'], made.files)).out).toContain('no page layout');

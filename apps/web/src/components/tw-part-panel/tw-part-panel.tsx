@@ -1,5 +1,5 @@
 import { Component, h } from '@stencil/core';
-import { findPageLayout, findPart, getPartSlot, PAGE_LAYOUTS, partsForSlot } from '@tree-weaver/branches';
+import { findPageLayout, getPartSlot, partAt, PAGE_LAYOUTS, partsForSlot } from '@tree-weaver/branches';
 import { isComponentTreeId } from '@tree-weaver/core';
 import { changePageLayoutAt, currentTree, openPartsGallery, select, swapPartAt } from '../../store/actions';
 import { state } from '../../store/editor';
@@ -16,7 +16,7 @@ export class TwPartPanel {
     const tree = currentTree();
     if (!tree || isComponentTreeId(tree.id) || tree.root.tag === 'svg') return null;
     const id = state.selectedId ?? tree.root.id;
-    const hit = findPart(tree.root, id);
+    const hit = partAt(tree.root, id);
     const page = findPageLayout(tree.root, id);
     if (!hit && !page) return null;
     let partRow = null;

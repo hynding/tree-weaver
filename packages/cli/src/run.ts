@@ -91,6 +91,8 @@ import {
   expandShorthandDocument,
   findPageLayout,
   getBlueprint,
+  pageAreas,
+  partAt,
   getPageLayout,
   getPart,
   getStarter,
@@ -1227,7 +1229,7 @@ async function cmdParts(cli: Cli, args: string[]): Promise<number> {
   const describe = (root: Branch) => {
     const found = findPageLayout(root);
     const areas = found
-      ? found.branch.children.filter(isBranch).map((b) => ({ area: b.styles.lg?.['grid-area'] ?? null, part: partOf(b)?.id ?? null, id: b.id, path: pathOf(root, b.id) ?? '?' }))
+      ? pageAreas(found.branch).map((a) => ({ area: a.area ?? null, part: a.part?.id ?? null, id: a.content.id, path: pathOf(root, a.content.id) ?? '?' }))
       : [];
     return { layout: found?.layout.id ?? null, grid: found ? { id: found.branch.id, path: pathOf(root, found.branch.id) ?? '?' } : null, areas };
   };
@@ -1245,10 +1247,12 @@ async function cmdParts(cli: Cli, args: string[]): Promise<number> {
       if (!ref || !partId || more.length) throw new UsageError('parts swap needs a branch (id or path) and a part id');
       const part = getPart(partId);
       if (!part) throw new UsageError(`No part "${partId}". Run "tree-weaver parts"`);
-      const { node, path } = resolveNode(tree.root, ref);
-      const old = partOf(node);
-      if (old && old.slot !== part.slot) cli.note(`${path} is a ${old.slot}; "${part.id}" is a ${part.slot}`);
-      const result = swapPart(tree.root, node.id, part.id);
+      const { node } = resolveNode(tree.root, ref);
+      const hit = partAt(tree.root, node.id);
+      if (!hit) throw new Error(`${ref} is not a part or inside one, so there is nothing to swap. Run "tree-weaver parts ${file}" to see the page's parts`);
+      const path = pathOf(tree.root, hit.branch.id) ?? ref;
+      if (hit.part.slot !== part.slot) cli.note(`${path} is a ${hit.part.slot}; "${part.id}" is a ${part.slot}`);
+      const result = swapPart(tree.root, hit.branch.id, part.id);
       const output = await writeTree(cli, loaded, file, { ...tree, root: result.root }, values.output, values['no-version'] ? undefined : 'Before parts swap');
       if (output) cli.report(json, { id: result.branch.id, path, part: part.id, output }, `Swapped ${path} for ${part.id} (id ${result.branch.id}) in ${output}`);
       return 0;
@@ -1261,7 +1265,7 @@ async function cmdParts(cli: Cli, args: string[]): Promise<number> {
       const result = changePageLayout(tree.root, page.branch.id, layoutId);
       const output = await writeTree(cli, loaded, file, { ...tree, root: result.root }, values.output, values['no-version'] ? undefined : 'Before parts layout');
       if (output) {
-        const removed = result.removed.map((b) => ({ id: b.id, name: b.name ?? b.tag, part: partOf(b)?.id ?? null }));
+        const removed = result.removed.map((b) => ({ id: b.id, name: isBranch(b) ? (b.name ?? b.tag) : b.type, part: partOf(b)?.id ?? null }));
         const d = describe(result.root);
         const notes = [result.added.length ? `Added ${result.added.map((p) => p.id).join(', ')}.` : '', removed.length ? `Removed ${removed.map((r) => r.part ?? r.name).join(', ')} (no area for them; "tree-weaver versions ${file} restore latest" brings them back).` : ''].filter(Boolean);
         cli.report(json, { ...d, added: result.added.map((p) => p.id), removed, output }, [summary(d), ...notes, `Wrote ${output}`].join('\n'));
