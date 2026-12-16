@@ -38,7 +38,7 @@ describe('Tree Weaver MCP server', () => {
   it('lists its tools, resources and prompt, with instructions', async () => {
     const { client } = await connect();
     const tools = (await client.listTools()).tools.map((t) => t.name);
-    expect(tools).toEqual(expect.arrayContaining(['create_tree', 'outline', 'patch_tree', 'validate', 'render_html', 'export_component', 'convert', 'check_layout', 'screenshot', 'catalog', 'kit_manifest', 'list_tokens', 'set_tokens', 'list_components', 'save_component', 'insert_component']));
+    expect(tools).toEqual(expect.arrayContaining(['create_tree', 'outline', 'patch_tree', 'validate', 'render_html', 'export_component', 'convert', 'check_layout', 'screenshot', 'catalog', 'kit_manifest', 'list_tokens', 'set_tokens', 'list_components', 'save_component', 'insert_component', 'page_parts']));
     expect(client.getInstructions()).toContain('patch_tree');
     const resources = (await client.listResources()).resources.map((r) => r.uri);
     expect(resources).toContain('tree-weaver://schema/document');
@@ -380,5 +380,30 @@ describe('Tree Weaver MCP server', () => {
     expect(bad.text).toContain('holds one tree');
     expect(existsSync(join(root, 'site.html'))).toBe(false);
   });
-});
 
+  it('builds a page from a layout, swaps its parts and moves it to another layout', async () => {
+    const { call } = await connect();
+    const catalog = await call('catalog', { kind: 'parts' });
+    expect(catalog.text).toContain('blog-sidebar');
+    expect(catalog.text).toContain('header-masthead');
+    expect((await call('create_tree', { path: 'blog.json', template: 'blog-sidebar' })).isError).toBeFalsy();
+    const shown = await call('page_parts', { path: 'blog.json' });
+    expect(shown.text).toContain('Layout blog-sidebar');
+    const areas = (shown.structuredContent as { areas: { area: string; part: string; id: string }[] }).areas;
+    expect(areas.map((a) => a.part)).toEqual(['header-classic', 'content-post-list', 'sidebar-widgets', 'footer-columns']);
+
+    const swapped = await call('page_parts', { path: 'blog.json', action: 'swap', target: areas[2].id, part: 'sidebar-profile' });
+    expect(swapped.isError).toBeFalsy();
+    expect(swapped.text).toContain('Saved the previous file as version');
+    const moved = await call('page_parts', { path: 'blog.json', action: 'layout', layout: 'portfolio', keepVersion: false });
+    expect(moved.text).toContain('Removed sidebar-profile');
+    expect((moved.structuredContent as { layout: string }).layout).toBe('portfolio');
+    expect(file('blog.json').tree.root.children[0].type).toBe('layout:portfolio');
+
+    expect((await call('page_parts', { path: 'blog.json', action: 'swap', target: areas[0].id, part: 'nope' })).text).toContain('No part "nope"');
+    const notPart = await call('page_parts', { path: 'blog.json', action: 'swap', target: '/0', part: 'footer-simple' });
+    expect(notPart.isError).toBe(true);
+    expect(notPart.text).toContain('not a part');
+    expect((await call('page_parts', { path: 'blog.json', action: 'layout', layout: 'nope' })).text).toContain('No page layout');
+  });
+});

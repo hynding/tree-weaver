@@ -33,6 +33,9 @@ Use these words in code, UI text, docs and commit messages:
    props and variants, or edit the component. See [`docs/components.md`](docs/components.md).
    To start a whole site or app, a starter forest (`tree-weaver new --starter dashboard|landing|form`,
    MCP `create_tree` `starter`) already has tokens and components to build on. See [`docs/templates.md`](docs/templates.md).
+   For one page, a page layout (`tree-weaver new --template blog-sidebar|magazine|saas|…`) is a grid of
+   swappable parts: `tree-weaver parts` lists them, and `tree-weaver parts page.json swap|layout` (MCP
+   `page_parts`) changes them. See [`docs/layouts.md`](docs/layouts.md).
 5. Validate before handing the file on, and fix every error the validator reports (then run the
    layout checks, step 10):
 
@@ -88,7 +91,7 @@ classes and tokens, and `schema` prints the JSON Schema. Every command takes `--
 Agents in MCP clients can use `@tree-weaver/mcp` instead of the CLI: `claude mcp add tree-weaver --
 npx -y @tree-weaver/mcp --root .`, or `{ "command": "npx", "args": ["-y", "@tree-weaver/mcp"] }` in a
 client's `mcpServers`. Tools: `create_tree`, `outline`, `patch_tree`, `validate`, `render_html`,
-`export_component`, `convert`, `check_layout` (problems per display, with fixes), `screenshot` (a PNG per display), `catalog`, `kit_manifest`, `list_tokens`, `set_tokens`, `list_components`, `save_component`, `insert_component`, and `list_versions`, `save_version`, `diff_versions`, `restore_version`, `diff` to review and roll back edits. The schemas and guides are
+`export_component`, `convert`, `check_layout` (problems per display, with fixes), `screenshot` (a PNG per display), `catalog`, `kit_manifest`, `list_tokens`, `set_tokens`, `list_components`, `save_component`, `insert_component`, `page_parts`, and `list_versions`, `save_version`, `diff_versions`, `restore_version`, `diff` to review and roll back edits. The schemas and guides are
 resources (`tree-weaver://guide/shorthand`, …). Full guide: [`docs/mcp.md`](docs/mcp.md).
 
 ## Handing a tree to a person

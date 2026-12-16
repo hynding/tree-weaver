@@ -27,7 +27,7 @@ patch_tree (small edits by path or id; nodes may be shorthand such as "h2: Prici
 validate -> check_layout (problems per display, with fixes) and screenshot (see each display) or render_html, and export_component to hand the layout to a
 React, Vue or Svelte codebase. Every in-place patch_tree saves the file as a version first: diff_versions shows
 what an edit changed and restore_version rolls it back. Prefer the design kit's classes
-(kit_manifest) and design tokens (list_tokens, set_tokens) over inline styles, and reusable components (list_components, insert_component, save_component) over repeating the same branch. Read tree-weaver://guide/shorthand and tree-weaver://guide/patch
+(kit_manifest) and design tokens (list_tokens, set_tokens) over inline styles, and reusable components (list_components, insert_component, save_component) over repeating the same branch. For a whole page, a page layout template (catalog kind "parts") gives a grid of swappable headers, heroes, sidebars and footers that page_parts can swap. Read tree-weaver://guide/shorthand and tree-weaver://guide/patch
 for the full syntax. File paths are relative to the server's workspace folder.`;
 
 const FORMAT_IDS = FORMATS.map((f) => f.id) as [FormatId, ...FormatId[]];
@@ -304,7 +304,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
     {
       title: 'List building blocks',
       description: 'List the blueprints (ready-made branches such as card, hero, grid-3, table), tree templates, starter forests (the template gallery), displays or file formats.',
-      inputSchema: { kind: z.enum(['blueprints', 'templates', 'starters', 'displays', 'formats']).describe('What to list') },
+      inputSchema: { kind: z.enum(['blueprints', 'templates', 'starters', 'parts', 'displays', 'formats']).describe('What to list (parts: page layouts and their swappable parts)') },
       annotations: { ...reads, title: 'List building blocks' },
     },
     wrap((args) => tools.catalog(args)),
@@ -343,6 +343,27 @@ export function createServer(options: ServerOptions = {}): McpServer {
       annotations: { ...writes, title: 'Save a component' },
     },
     wrap((args) => tools.saveComponent(args)),
+  );
+
+  server.registerTool(
+    'page_parts',
+    {
+      title: 'Page layouts and parts',
+      description:
+        'Work with a page built from a page layout template (blog-sidebar, magazine, saas …; catalog kind "parts"): "show" lists its layout and the part in each grid area; "swap" replaces a part (target: id or outline path) with another part of the same slot, keeping its grid area and heading level; "layout" moves the page\'s parts into another page layout, adding parts for empty areas and removing ones with no area. Edits the file in place unless output is given; saves a version first.',
+      inputSchema: {
+        ...source,
+        action: z.enum(['show', 'swap', 'layout']).optional().describe('What to do (default: show)'),
+        target: z.string().optional().describe('swap: the part to replace, by id or outline path'),
+        part: z.string().optional().describe('swap: the part to put in its place, e.g. "header-centered"'),
+        layout: z.string().optional().describe('layout: the page layout to move to, e.g. "magazine"'),
+        tree: treeRef,
+        output,
+        keepVersion,
+      },
+      annotations: { ...writes, title: 'Page layouts and parts' },
+    },
+    wrap((args) => tools.pageParts(args as Parameters<typeof tools.pageParts>[0])),
   );
 
   server.registerTool(
@@ -435,6 +456,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
     { name: 'checks-guide', uri: 'tree-weaver://guide/checks', title: 'Layout checks guide', description: 'Every check_layout rule and how rendered checks work', mimeType: 'text/markdown', read: () => readDoc('checks.md') },
     { name: 'blueprints', uri: 'tree-weaver://catalog/blueprints', title: 'Blueprints', description: 'Ready-made branches', mimeType: 'application/json', read: () => json(BLUEPRINTS.map(({ id, label, category, description }) => ({ id, label, category, description }))) },
     { name: 'starters', uri: 'tree-weaver://catalog/starters', title: 'Starter forests', description: 'Template gallery forests for create_tree "starter"', mimeType: 'application/json', read: () => json(STARTERS.map(({ id, label, description, trees, components }) => ({ id, label, description, trees, components }))) },
+    { name: 'parts', uri: 'tree-weaver://catalog/parts', title: 'Page layouts and parts', description: 'Page layout templates and the swappable parts they are built from', mimeType: 'application/json', read: () => json(tools.catalog({ kind: 'parts' }).data) },
     { name: 'templates', uri: 'tree-weaver://catalog/templates', title: 'Templates', description: 'Tree templates for create_tree', mimeType: 'application/json', read: () => json(TEMPLATES.map(({ id, label, description }) => ({ id, label, description }))) },
   ];
   for (const r of resources) {

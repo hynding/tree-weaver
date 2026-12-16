@@ -5,7 +5,7 @@ import type { LibraryBranch } from '@tree-weaver/formats';
 export const SIDEBAR_TABS: readonly SidebarTab[] = ['branches', 'outline', 'classes', 'tokens', 'kits', 'forest', 'history'];
 export type SidebarTab = 'branches' | 'outline' | 'classes' | 'tokens' | 'kits' | 'forest' | 'history';
 export type SaveState = 'saved' | 'saving' | 'unsaved' | 'error';
-export type DialogKind = null | 'export' | 'import' | 'displays' | 'storybook' | 'share' | 'templates';
+export type DialogKind = null | 'export' | 'import' | 'displays' | 'storybook' | 'share' | 'templates' | 'parts';
 
 /** Someone else in a shared forest. */
 export interface CollabPeer {
@@ -69,6 +69,9 @@ export interface EditorState {
   canRedo: boolean;
   tab: SidebarTab;
   dialog: DialogKind;
+  /** The layouts and parts gallery: its open tab (`layouts` or a part slot) and the part a pick replaces. */
+  partsTab: string;
+  partsTarget: string | null;
   /** Showing the full-window preview instead of the editor. */
   preview: boolean;
   toasts: Toast[];
@@ -116,6 +119,8 @@ export const { state, onChange, reset } = createStore<EditorState>({
   canRedo: false,
   tab: 'branches',
   dialog: null,
+  partsTab: 'layouts',
+  partsTarget: null,
   preview: false,
   toasts: [],
   dragNodeId: null,

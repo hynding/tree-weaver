@@ -13,13 +13,14 @@ import {
   type Tree,
   type TreeNode,
 } from '@tree-weaver/core';
+import { getPartSlot, PAGE_LAYOUTS, PARTS } from './parts';
 
 /**
  * The branch library: ready-made branches (components) and leaves (content)
  * the editor offers in its palette, plus whole-tree templates.
  */
 
-export type BlueprintCategory = 'Layout' | 'Content' | 'Media' | 'Table' | 'Sections' | 'SVG';
+export type BlueprintCategory = 'Layout' | 'Content' | 'Media' | 'Table' | 'Sections' | 'Parts' | 'SVG';
 
 export interface Blueprint {
   id: string;
@@ -28,6 +29,8 @@ export interface Blueprint {
   description: string;
   /** Short glyph for compact palettes. */
   glyph: string;
+  /** For parts: the page slot it fills (`header`, `hero` …); see `parts.ts`. */
+  slot?: string;
   create(): TreeNode;
 }
 
@@ -271,9 +274,15 @@ export const BLUEPRINTS: readonly Blueprint[] = [
         ],
       }),
   },
+
+  // Parts: interchangeable headers, heroes, content, sidebars, sections and footers (see parts.ts)
+  ...PARTS.map((part): Blueprint => {
+    const slot = getPartSlot(part.slot)!;
+    return { id: part.id, label: `${slot.label}: ${part.label}`, category: 'Parts', glyph: slot.glyph, slot: part.slot, description: part.description, create: () => part.create() };
+  }),
 ];
 
-export const BLUEPRINT_CATEGORIES: readonly BlueprintCategory[] = ['Layout', 'Content', 'Media', 'Table', 'Sections', 'SVG'];
+export const BLUEPRINT_CATEGORIES: readonly BlueprintCategory[] = ['Layout', 'Content', 'Media', 'Table', 'Sections', 'Parts', 'SVG'];
 
 export function getBlueprint(id: string): Blueprint | undefined {
   return BLUEPRINTS.find((b) => b.id === id);
@@ -285,6 +294,8 @@ export interface TreeTemplate {
   id: string;
   label: string;
   description: string;
+  /** `Page layouts` for the theme-inspired layouts built from swappable parts. */
+  group?: string;
   create(name?: string): Tree;
 }
 
@@ -386,10 +397,13 @@ export const TEMPLATES: readonly TreeTemplate[] = [
       return tree;
     },
   },
+  // Page layouts: a grid of named areas filled with swappable parts (see parts.ts)
+  ...PAGE_LAYOUTS.map((l): TreeTemplate => ({ id: l.id, label: l.label, description: l.description, group: 'Page layouts', create: (name?: string) => l.create(name) })),
 ];
 
 export function getTemplate(id: string): TreeTemplate | undefined {
   return TEMPLATES.find((t) => t.id === id);
 }
+export * from './parts';
 export * from './shorthand';
 export * from './starters';

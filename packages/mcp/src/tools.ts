@@ -8,6 +8,8 @@ import {
   instancesOf,
   instantiateComponent,
   resolveRef,
+  pathOf,
+  type Branch,
   saveComponent,
   type ComponentInstance,
   type Forest,
@@ -67,7 +69,26 @@ import {
   type TreeDocument,
 } from '@tree-weaver/formats';
 import { createStarterKit, kitFromFile, kitManifest } from '@tree-weaver/kits';
-import { BLUEPRINTS, expandShorthand, expandShorthandDocument, getStarter, getTemplate, STARTERS, TEMPLATES } from '@tree-weaver/branches';
+import {
+  BLUEPRINTS,
+  changePageLayout,
+  expandShorthand,
+  expandShorthandDocument,
+  findPageLayout,
+  getPageLayout,
+  pageAreas,
+  partAt,
+  getPart,
+  getStarter,
+  getTemplate,
+  PAGE_LAYOUTS,
+  PART_SLOTS,
+  PARTS,
+  partOf,
+  STARTERS,
+  swapPart,
+  TEMPLATES,
+} from '@tree-weaver/branches';
 import type { Workspace } from './workspace';
 
 /** What a tool hands back: text for the model, optional structured data and images. */
@@ -96,7 +117,7 @@ interface Loaded {
 }
 
 /** Tools that read a file, change it and write it back (or write its version log). */
-const WRITING_TOOLS = ['createTree', 'patchTree', 'saveVersion', 'restoreVersion', 'setTokens', 'saveComponent', 'insertComponent'] as const;
+const WRITING_TOOLS = ['createTree', 'patchTree', 'saveVersion', 'restoreVersion', 'setTokens', 'saveComponent', 'insertComponent', 'pageParts'] as const;
 
 export class Tools {
   /** The end of the queue of writing calls. */
@@ -460,8 +481,19 @@ export class Tools {
     }
   }
 
-  catalog(args: { kind: 'blueprints' | 'templates' | 'starters' | 'displays' | 'formats' }): ToolOutput {
+  catalog(args: { kind: 'blueprints' | 'templates' | 'starters' | 'parts' | 'displays' | 'formats' }): ToolOutput {
     switch (args.kind) {
+      case 'parts': {
+        const layouts = PAGE_LAYOUTS.map(({ id, label, description, inspiration, areas }) => ({ id, label, description, inspiration, areas: areas.map(({ area, slot, part }) => ({ area, slot, part })) }));
+        const parts = PARTS.map(({ id, slot, label, description, inspiration }) => ({ id, slot, label, description, inspiration }));
+        const text = [
+          'Page layouts (create_tree "template"): a grid of named areas, each holding a part. page_parts swaps a part or moves a page to another layout.',
+          ...layouts.map((l) => `- ${l.id}: ${l.description}. Areas: ${l.areas.map((a) => `${a.area}=${a.part}`).join(', ')}`),
+          '',
+          ...PART_SLOTS.flatMap((s) => [`${s.plural} (slot "${s.id}"):`, ...parts.filter((p) => p.slot === s.id).map((p) => `- ${p.id}: ${p.description}`)]),
+        ].join('\n');
+        return { text, data: { layouts, parts } };
+      }
       case 'blueprints': {
         const list = BLUEPRINTS.map(({ id, label, category, description }) => ({ id, label, category, description }));
         return {
@@ -640,6 +672,75 @@ export class Tools {
     const next: Forest = { ...forest, trees: forest.trees.map((t) => (t.id === tree.id ? { ...t, root } : t)), updatedAt: new Date().toISOString() };
     const summary = `Inserted "${def.name}" as ${inst.id} into ${parent.name ?? `<${parent.tag}>`} (${parent.id}).`;
     return this.writeForest(loaded, next, args, `Before inserting "${def.name}"`, summary, { id: inst.id, component: def.id });
+  }
+
+  /** Show a page's layout and parts, swap one part for another of its slot, or move the page to another layout. */
+  async pageParts(args: Source & { action?: 'show' | 'swap' | 'layout'; target?: string; part?: string; layout?: string; tree?: string; output?: string; keepVersion?: boolean }): Promise<ToolOutput> {
+    const loaded = await this.load(args);
+    const tree = pickTree(loaded.doc, args.tree);
+    const describe = (root: Branch) => {
+      const found = findPageLayout(root);
+      const areas = found ? pageAreas(found.branch).map((a) => ({ area: a.area ?? null, part: a.part?.id ?? null, id: a.content.id, path: pathOf(root, a.content.id) ?? '?' })) : [];
+      const text = found
+        ? `Layout ${found.layout.id} (grid ${pathOf(root, found.branch.id)}, #${found.branch.id}):\n${areas.map((a) => `  ${String(a.area ?? '-').padEnd(14)} ${String(a.part ?? '(not a part)').padEnd(24)} ${a.path}  #${a.id}`).join('\n')}`
+        : 'This tree has no page layout. Create one with create_tree and a page layout template (catalog kind "parts").';
+      return { text, data: { layout: found?.layout.id ?? null, grid: found ? found.branch.id : null, areas } };
+    };
+    const action = args.action ?? 'show';
+    if (action === 'show') {
+      const d = describe(tree.root);
+      return { text: d.text, data: d.data };
+    }
+    let root: Branch;
+    let summary: string;
+    let extra: Record<string, unknown> = {};
+    if (action === 'swap') {
+      if (!args.target || !args.part) throw new ToolError('swap needs "target" (the part to replace: id or outline path) and "part" (a part id; catalog kind "parts")');
+      const part = getPart(args.part);
+      if (!part) throw new ToolError(`No part "${args.part}". Parts: ${PARTS.map((p) => p.id).join(', ')}`);
+      const { node } = resolveRef(tree.root, args.target);
+      const hit = partAt(tree.root, node.id);
+      if (!hit) throw new ToolError(`"${args.target}" is not a part or inside one, so there is nothing to swap. page_parts "show" lists the page's parts.`);
+      const path = pathOf(tree.root, hit.branch.id) ?? args.target;
+      let result;
+      try {
+        result = swapPart(tree.root, hit.branch.id, part.id);
+      } catch (err) {
+        throw new ToolError(`${(err as Error).message}\nNothing was changed.`);
+      }
+      root = result.root;
+      const old = hit.part;
+      summary = `Swapped ${path}${old ? ` (${old.id})` : ''} for ${part.id} (#${result.branch.id}).${old && old.slot !== part.slot ? ` Note: that was a ${old.slot} and ${part.id} is a ${part.slot}.` : ''}`;
+      extra = { id: result.branch.id, part: part.id };
+    } else if (action === 'layout') {
+      if (!args.layout) throw new ToolError(`layout needs "layout": ${PAGE_LAYOUTS.map((l) => l.id).join(', ')}`);
+      if (!getPageLayout(args.layout)) throw new ToolError(`No page layout "${args.layout}". Layouts: ${PAGE_LAYOUTS.map((l) => l.id).join(', ')}`);
+      const page = findPageLayout(tree.root);
+      if (!page) throw new ToolError('This tree has no page layout to change. Create one with create_tree and a page layout template.');
+      let result;
+      try {
+        result = changePageLayout(tree.root, page.branch.id, args.layout);
+      } catch (err) {
+        throw new ToolError(`${(err as Error).message}\nNothing was changed.`);
+      }
+      root = result.root;
+      const removed = result.removed.map((b) => partOf(b)?.id ?? (isBranch(b) ? (b.name ?? b.tag) : b.type));
+      summary = `Moved the page to the ${args.layout} layout.${result.added.length ? ` Added ${result.added.map((p) => p.id).join(', ')}.` : ''}${removed.length ? ` Removed ${removed.join(', ')} (no area for them; restore_version brings them back).` : ''}`;
+      extra = { added: result.added.map((p) => p.id), removed };
+    } else throw new ToolError(`Unknown action "${action}": use show, swap or layout`);
+    const updated: Tree = { ...tree, root, updatedAt: new Date().toISOString() };
+    const next: TreeDocument = loaded.doc.kind === 'forest' ? { kind: 'forest', forest: { ...replaceTree(loaded.doc.forest, updated), updatedAt: updated.updatedAt } } : { ...loaded.doc, tree: updated };
+    const d = describe(root);
+    const output = this.outputFor(args.output, loaded.path);
+    const serialized = this.serialize(next, await this.outputFormat(next, output, loaded));
+    if (!output) return { text: `${summary}\n${d.text}\n\n${serialized}`, data: { ...d.data, ...extra, document: serialized } };
+    let versionNote = '';
+    if (loaded.path && (await this.samePath(output, loaded.path)) && args.keepVersion !== false && serialized !== loaded.text) {
+      const v = await this.keepVersion(loaded.path, loaded.text, loaded.format, { name: `Before page_parts ${action}`, source: 'agent', auto: true });
+      versionNote = `\nSaved the previous file as version ${v.id} (restore_version to roll back).`;
+    }
+    const written = await this.ws.write(output, serialized);
+    return { text: `${summary}\n${d.text}\nWrote ${written}.${versionNote}`, data: { ...d.data, ...extra, path: written } };
   }
 
   /** Write a changed forest back (in place unless `output`), saving a version first. */

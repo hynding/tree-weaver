@@ -2144,3 +2144,45 @@ details.areas .hint {
   height: 14px;
   flex: none;
 }
+
+/* Layouts and parts gallery */
+.parts-tabs button {
+  flex: 1 0 auto;
+  padding-inline: 10px;
+}
+.gallery-card.current {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.gallery-card .badge {
+  align-self: stretch;
+  text-align: center;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.gallery-card > .row {
+  gap: 8px;
+}
+.gallery-card > .row .btn {
+  justify-content: center;
+}
+.part-panel .part-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-weight: 600;
+}
+.part-panel .row + .row {
+  margin-top: 6px;
+}
+.palette-parts summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+  padding: 4px 0;
+}

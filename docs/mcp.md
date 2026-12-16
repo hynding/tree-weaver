@@ -61,7 +61,8 @@ or set `TW_CHROMIUM_PATH` to a Chrome or Chromium binary. Every other tool works
 | `convert` | Between JSON, YAML, XML, HTML, Markdown and SVG. |
 | `check_layout` | Layout and accessibility problems per display, each with a path and a fix: sideways overflow, contrast (with kits), alt text, heading order, labels, duplicate ids, empty branches, fixed widths. Renders in Chromium when Playwright is installed; `render: false` checks the tree alone. See [layout checks](checks.md). |
 | `screenshot` | A PNG per display (default `lg`, `tablet`, `mobile-portrait`) from headless Chromium, with page height and a warning when content overflows sideways. Scripts are disabled while rendering. |
-| `catalog` | Blueprints, templates, starters, displays or formats. |
+| `catalog` | Blueprints, templates, starters, page layouts and parts (`parts`), displays or formats. |
+| `page_parts` | A page built from a [page layout](layouts.md): `show` its layout and parts, `swap` a part (`target`, `part`) for another of its slot, or move the page to another `layout`. Saves a version first. |
 | `kit_manifest` | Classes, tokens and media queries of `.css` files or a document's kits. |
 | `list_tokens` | The document's design tokens with kinds, resolved values and which are edited. |
 | `set_tokens` | Set, add or reset design tokens in the document's token kit; saves a version first. See [design tokens](tokens.md). |
@@ -84,7 +85,7 @@ to fix, and a failed patch changes nothing.
 | `tree-weaver://guide/patch` | [Patch guide](patch.md) |
 | `tree-weaver://guide/checks` | [Layout checks](checks.md) |
 | `tree-weaver://guide/export` | [Component export guide](export.md) |
-| `tree-weaver://catalog/blueprints`, `…/templates`, `…/starters` | The building blocks, as JSON |
+| `tree-weaver://catalog/blueprints`, `…/templates`, `…/starters`, `…/parts` | The building blocks, as JSON |
 
 The `build_layout` prompt takes a brief and walks the model through create, refine, validate and
 screenshot.

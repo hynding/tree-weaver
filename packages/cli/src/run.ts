@@ -84,7 +84,27 @@ import {
   type TreeDocument,
 } from '@tree-weaver/formats';
 import { createStarterKit, kitFromFile, kitManifest } from '@tree-weaver/kits';
-import { BLUEPRINTS, expandShorthand, expandShorthandDocument, getBlueprint, getStarter, getTemplate, STARTERS, TEMPLATES } from '@tree-weaver/branches';
+import {
+  BLUEPRINTS,
+  changePageLayout,
+  expandShorthand,
+  expandShorthandDocument,
+  findPageLayout,
+  getBlueprint,
+  pageAreas,
+  partAt,
+  getPageLayout,
+  getPart,
+  getStarter,
+  getTemplate,
+  PAGE_LAYOUTS,
+  PART_SLOTS,
+  PARTS,
+  partOf,
+  STARTERS,
+  swapPart,
+  TEMPLATES,
+} from '@tree-weaver/branches';
 
 /** Where the CLI reads and writes. Swap it out to drive the CLI from code or tests. */
 export interface CliIO {
@@ -155,6 +175,7 @@ Commands:
   kit <file...>            List the classes and tokens of CSS files or a document's kits
   tokens <file>            List, edit and export design tokens (colours, spacing, type)
   components <file> [action] List reusable components, save a branch as one, insert an instance
+  parts [file] [action]    List page layouts and parts; swap a page's part or move it to another layout
   schema                   Print the JSON Schema for Tree Weaver documents
   link <file|url>          Print a link that opens a document in the live editor
   versions <file> [action] List, save, compare and restore saved versions of a file
@@ -328,6 +349,23 @@ must allow cross-origin requests).
       --editor <url>    Editor to link to (default: ${EDITOR_URL})
   -F, --from <fmt>      Input format, when the extension doesn't say
       --json            Print { url, length }
+`,
+  parts: `Usage: tree-weaver parts [file] [show|swap|layout] [options]
+
+Page layouts (new --template blog-sidebar, magazine, saas …) are a grid of named
+areas, each holding a part: a header, hero, content, sidebar, section or footer.
+Parts of the same slot are interchangeable.
+
+  (no file)                 List the page layouts and the parts, by slot
+      --slot <slot>         Only parts for one slot: ${PART_SLOTS.map((s) => s.id).join(', ')}
+  <file> [show]             The page's layout and the part in each area
+  <file> swap <ref> <part>  Replace the part at <ref> (id or path, see "outline")
+                            with another part of its slot; it keeps its grid area
+  <file> layout <layout>    Move the page's parts into another page layout
+  -t, --tree <ref>          Tree in a forest (default: first)
+  -o, --output <file>       Write here instead of back to <file>
+      --no-version          Don't save the file as a version before changing it
+      --json                Machine-readable output
 `,
   components: `Usage: tree-weaver components <forest> [list|save|insert] [options]
 
@@ -1164,6 +1202,81 @@ function tokenPair(arg: string, flag: string): [string, string] {
   return [name.startsWith('--') ? name : `--${name}`, arg.slice(i + 1).trim()];
 }
 
+async function cmdParts(cli: Cli, args: string[]): Promise<number> {
+  const { values, positionals } = parse(args, {
+    slot: { type: 'string' },
+    tree: { type: 'string', short: 't' },
+    output: { type: 'string', short: 'o' },
+    from: { type: 'string', short: 'F' },
+    'no-version': { type: 'boolean' },
+  });
+  const json = !!values.json;
+  const [file, action = 'show', ...rest] = positionals;
+  if (!file) {
+    if (values.slot && !PART_SLOTS.some((s) => s.id === values.slot)) throw new UsageError(`--slot must be one of ${PART_SLOTS.map((s) => s.id).join(', ')}`);
+    const parts = PARTS.filter((p) => !values.slot || p.slot === values.slot).map(({ id, slot, label, description, inspiration }) => ({ id, slot, label, description, inspiration }));
+    const layouts = values.slot ? [] : PAGE_LAYOUTS.map(({ id, label, description, inspiration, areas }) => ({ id, label, description, inspiration, areas: areas.map(({ area, slot, part }) => ({ area, slot, part })) }));
+    const lines = [
+      ...(layouts.length ? ['Page layouts (tree-weaver new --template <id>):', ...layouts.map((l) => `  ${l.id.padEnd(22)} ${l.description}`), ''] : []),
+      ...PART_SLOTS.filter((s) => !values.slot || s.id === values.slot).flatMap((s) => [`${s.plural}:`, ...parts.filter((p) => p.slot === s.id).map((p) => `  ${p.id.padEnd(22)} ${p.description}`), '']),
+    ];
+    cli.report(json, { layouts, parts }, lines.join('\n').trimEnd());
+    return 0;
+  }
+  const loaded = await cli.load(file, asFormat(values.from, '--from'));
+  const tree = pickTree(cli, loaded.doc, values.tree, 'working on one tree');
+  const page = findPageLayout(tree.root);
+  const describe = (root: Branch) => {
+    const found = findPageLayout(root);
+    const areas = found
+      ? pageAreas(found.branch).map((a) => ({ area: a.area ?? null, part: a.part?.id ?? null, id: a.content.id, path: pathOf(root, a.content.id) ?? '?' }))
+      : [];
+    return { layout: found?.layout.id ?? null, grid: found ? { id: found.branch.id, path: pathOf(root, found.branch.id) ?? '?' } : null, areas };
+  };
+  const summary = (d: ReturnType<typeof describe>) =>
+    d.layout ? [`Layout ${d.layout} (grid ${d.grid!.path})`, ...d.areas.map((a) => `  ${String(a.area ?? '-').padEnd(14)} ${String(a.part ?? '(not a part)').padEnd(24)} ${a.path}  ${a.id}`)].join('\n') : 'This tree has no page layout. Start one with "tree-weaver new --template blog-sidebar" (see "tree-weaver parts").';
+  switch (action) {
+    case 'show': {
+      if (rest.length) throw new UsageError(`Unexpected "${rest[0]}"`);
+      const d = describe(tree.root);
+      cli.report(json, d, summary(d));
+      return 0;
+    }
+    case 'swap': {
+      const [ref, partId, ...more] = rest;
+      if (!ref || !partId || more.length) throw new UsageError('parts swap needs a branch (id or path) and a part id');
+      const part = getPart(partId);
+      if (!part) throw new UsageError(`No part "${partId}". Run "tree-weaver parts"`);
+      const { node } = resolveNode(tree.root, ref);
+      const hit = partAt(tree.root, node.id);
+      if (!hit) throw new Error(`${ref} is not a part or inside one, so there is nothing to swap. Run "tree-weaver parts ${file}" to see the page's parts`);
+      const path = pathOf(tree.root, hit.branch.id) ?? ref;
+      if (hit.part.slot !== part.slot) cli.note(`${path} is a ${hit.part.slot}; "${part.id}" is a ${part.slot}`);
+      const result = swapPart(tree.root, hit.branch.id, part.id);
+      const output = await writeTree(cli, loaded, file, { ...tree, root: result.root }, values.output, values['no-version'] ? undefined : 'Before parts swap');
+      if (output) cli.report(json, { id: result.branch.id, path, part: part.id, output }, `Swapped ${path} for ${part.id} (id ${result.branch.id}) in ${output}`);
+      return 0;
+    }
+    case 'layout': {
+      const [layoutId, ...more] = rest;
+      if (!layoutId || more.length) throw new UsageError('parts layout needs a layout id');
+      if (!getPageLayout(layoutId)) throw new UsageError(`No page layout "${layoutId}". Layouts: ${PAGE_LAYOUTS.map((l) => l.id).join(', ')}`);
+      if (!page) throw new Error('This tree has no page layout to change. Start one with "tree-weaver new --template <layout>"');
+      const result = changePageLayout(tree.root, page.branch.id, layoutId);
+      const output = await writeTree(cli, loaded, file, { ...tree, root: result.root }, values.output, values['no-version'] ? undefined : 'Before parts layout');
+      if (output) {
+        const removed = result.removed.map((b) => ({ id: b.id, name: isBranch(b) ? (b.name ?? b.tag) : b.type, part: partOf(b)?.id ?? null }));
+        const d = describe(result.root);
+        const notes = [result.added.length ? `Added ${result.added.map((p) => p.id).join(', ')}.` : '', removed.length ? `Removed ${removed.map((r) => r.part ?? r.name).join(', ')} (no area for them; "tree-weaver versions ${file} restore latest" brings them back).` : ''].filter(Boolean);
+        cli.report(json, { ...d, added: result.added.map((p) => p.id), removed, output }, [summary(d), ...notes, `Wrote ${output}`].join('\n'));
+      }
+      return 0;
+    }
+    default:
+      throw new UsageError(`Unknown action "${action}": use show, swap or layout`);
+  }
+}
+
 async function cmdTokens(cli: Cli, args: string[]): Promise<number> {
   const { values, positionals } = parse(args, {
     set: { type: 'string', multiple: true },
@@ -1360,6 +1473,7 @@ const COMMANDS: Record<string, (cli: Cli, args: string[]) => Promise<number>> = 
   kit: cmdKit,
   tokens: cmdTokens,
   components: cmdComponents,
+  parts: cmdParts,
   schema: cmdSchema,
   link: cmdLink,
 };

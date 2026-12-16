@@ -1,8 +1,8 @@
 import { Component, State, h } from '@stencil/core';
-import { BLUEPRINT_CATEGORIES, BLUEPRINTS } from '@tree-weaver/branches';
+import { BLUEPRINT_CATEGORIES, BLUEPRINTS, PART_SLOTS, type Blueprint } from '@tree-weaver/branches';
 import { groupStories } from '@tree-weaver/formats';
 import { STORYBOOK_IMPORT_ENABLED } from '../../config';
-import { componentUses, editComponent, insertBlueprint, insertComponent } from '../../store/actions';
+import { componentUses, editComponent, insertBlueprint, insertComponent, openPartsGallery } from '../../store/actions';
 import { state, type StorybookLibrary } from '../../store/editor';
 import { insertLibraryBranch, libraryDragData, refreshLibrary, removeLibrary } from '../../store/storybook';
 import { BLUEPRINT_MIME, COMPONENT_MIME, LIBRARY_MIME } from '../../utils/dnd';
@@ -69,30 +69,12 @@ export class TwPalette {
       this.renderComponents(q),
       BLUEPRINT_CATEGORIES.map((category) => {
         const items = matches.filter((b) => b.category === category);
+        if (category === 'Parts') return this.renderParts(items, q);
         if (!items.length) return null;
         return (
           <section class="panel-section">
             <h3 class="panel-title">{category}</h3>
-            <div class="palette-grid">
-              {items.map((b) => (
-                <button
-                  class="blueprint"
-                  title={b.description}
-                  draggable={true}
-                  onDragStart={(e) => {
-                    e.dataTransfer!.setData(BLUEPRINT_MIME, b.id);
-                    e.dataTransfer!.setData('text/plain', b.label);
-                    e.dataTransfer!.effectAllowed = 'copy';
-                  }}
-                  onClick={() => insertBlueprint(b.id)}
-                >
-                  <span class="glyph" aria-hidden="true">
-                    {b.glyph}
-                  </span>
-                  <span class="name">{b.label}</span>
-                </button>
-              ))}
-            </div>
+            <div class="palette-grid">{items.map((b) => this.renderBlueprint(b))}</div>
           </section>
         );
       }),
@@ -106,6 +88,54 @@ export class TwPalette {
         </section>
       ) : null,
     ];
+  }
+
+  private renderBlueprint(b: Blueprint, label = b.label) {
+    return (
+      <button
+        class="blueprint"
+        title={b.description}
+        draggable={true}
+        onDragStart={(e) => {
+          e.dataTransfer!.setData(BLUEPRINT_MIME, b.id);
+          e.dataTransfer!.setData('text/plain', b.label);
+          e.dataTransfer!.effectAllowed = 'copy';
+        }}
+        onClick={() => insertBlueprint(b.id)}
+      >
+        <span class="glyph" aria-hidden="true">
+          {b.glyph}
+        </span>
+        <span class="name">{label}</span>
+      </button>
+    );
+  }
+
+  /** Page parts, grouped by slot (open while searching), with the gallery a click away. */
+  private renderParts(items: Blueprint[], q: string) {
+    if (q && !items.length) return null;
+    return (
+      <section class="panel-section palette-parts">
+        <h3 class="panel-title">
+          Page layouts and parts
+          <button class="btn small" title="Browse page layouts and parts with previews" onClick={() => openPartsGallery('layouts')}>
+            <Icon name="layout" /> Browse
+          </button>
+        </h3>
+        {PART_SLOTS.map((slot) => {
+          const list = items.filter((b) => b.slot === slot.id);
+          if (!list.length) return null;
+          return (
+            <details open={!!q}>
+              <summary>
+                {slot.plural} ({list.length})
+              </summary>
+              <div class="palette-grid">{list.map((b) => this.renderBlueprint(b, b.label.slice(b.label.indexOf(':') + 2)))}</div>
+            </details>
+          );
+        })}
+      </section>
+    );
   }
 
   private libraryMatches(q: string): boolean {

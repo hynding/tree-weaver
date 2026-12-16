@@ -1,4 +1,4 @@
-import { getBlueprint, getStarter, getTemplate } from '@tree-weaver/branches';
+import { changePageLayout, getBlueprint, getPageLayout, getPart, getStarter, getTemplate, placeInPageLayout, swapPart } from '@tree-weaver/branches';
 import {
   addTableColumn,
   BASE_DISPLAY,
@@ -532,7 +532,8 @@ export function insertWithKits(node: TreeNode, kits: DesignKit[], targetId?: str
   const added = newKits(kits);
   try {
     const withKits = added.length ? { ...forest, kits: addKitsBeforeTokens(forest.kits, added) } : forest;
-    commit(updateTreeRoot(withKits, tree.id, (root) => insertNode(root, parentId, node, index)));
+    // In a page layout grid, a new child gets an area of its own instead of landing in a gutter.
+    commit(updateTreeRoot(withKits, tree.id, (root) => placeInPageLayout(insertNode(root, parentId, node, index), node.id)));
   } catch (err) {
     toast((err as Error).message, 'error');
     return;
@@ -716,6 +717,51 @@ export function applyLayout(branchId: string, layoutId: string): void {
     return result.root;
   });
   if (created.length) toast(`${layout.label}: added ${created.length} ${created.length === 1 ? 'box' : 'boxes'} for the empty areas.`);
+}
+
+/** Open the layouts and parts gallery on a tab (`layouts` or a part slot), swapping `target` when given. */
+export function openPartsGallery(tab: string, target: string | null = null): void {
+  state.partsTab = tab;
+  state.partsTarget = target;
+  state.dialog = 'parts';
+}
+
+/**
+ * Swap the part at `branchId` (a header, hero, sidebar …) for another part of the same slot. The
+ * new part keeps its place in the page grid and its heading level, and becomes the selection.
+ */
+export function swapPartAt(branchId: string, partId: string): void {
+  const part = getPart(partId);
+  if (!part || refusedInsideInstance(branchId)) return;
+  let swapped = '';
+  editTree((root) => {
+    const result = swapPart(root, branchId, partId);
+    swapped = result.branch.id;
+    return result.root;
+  });
+  if (swapped && currentTree() && findNode(currentTree()!.root, swapped)) state.selectedId = swapped;
+}
+
+/**
+ * Move a page's parts into another page layout. Parts keep their content; areas the page had no
+ * part for get the layout's own, and parts the layout has no room for are removed (undo restores them).
+ */
+export function changePageLayoutAt(gridId: string, layoutId: string): void {
+  const layout = getPageLayout(layoutId);
+  if (!layout || refusedInsideInstance(gridId)) return;
+  let removed: string[] = [];
+  let added: string[] = [];
+  let done = false;
+  editTree((root) => {
+    const result = changePageLayout(root, gridId, layoutId);
+    removed = result.removed.map((b) => (isBranch(b) ? (b.name ?? b.tag) : 'text'));
+    added = result.added.map((p) => p.label);
+    done = true;
+    return result.root;
+  });
+  if (!done) return;
+  const notes = [added.length ? `added ${added.join(', ')}` : '', removed.length ? `removed ${removed.join(', ')} (undo brings ${removed.length === 1 ? 'it' : 'them'} back)` : ''].filter(Boolean);
+  toast(`${layout.label}${notes.length ? `: ${notes.join('; ')}` : ''}`, 'info');
 }
 
 /** Choose what a grid does on a smaller display. */
