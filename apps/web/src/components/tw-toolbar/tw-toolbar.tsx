@@ -16,17 +16,20 @@ export class TwToolbar {
   render() {
     const forest = state.forest!;
     void state.displaysVersion;
+    const shareLabel = state.collabStatus === 'joining' ? 'Joining…' : state.collabStatus === 'live' ? `Live · ${state.collabPeers.length + 1}` : 'Share';
     return [
       <button class="bar-btn only-narrow" aria-label="Show panels" onClick={() => this.twTogglePanel.emit('left')}>
         <Icon name="menu" />
       </button>,
       <div class="brand">
         <BrandMark />
-        <span class="hide-narrow">Tree Weaver</span>
+        <span class="hide-medium">Tree Weaver</span>
       </div>,
       <div class="bar-sep hide-narrow" />,
       <div class="bar-field hide-narrow">
-        <label htmlFor="forest-name">Forest</label>
+        <label htmlFor="forest-name" class="hide-medium">
+          Forest
+        </label>
         <input
           id="forest-name"
           class="bar-input"
@@ -36,7 +39,7 @@ export class TwToolbar {
         />
       </div>,
       <div class="bar-field">
-        <label htmlFor="tree-select" class="hide-narrow">
+        <label htmlFor="tree-select" class="hide-medium">
           Tree
         </label>
         <select id="tree-select" class="bar-select" aria-label="Current tree" onChange={(e) => switchTree((e.target as HTMLSelectElement).value)}>
@@ -67,7 +70,7 @@ export class TwToolbar {
           <Icon name="settings" />
         </button>
       </div>,
-      <div class="bar-actions">
+      <div class="bar-history">
         <button class="bar-btn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!state.canUndo} onClick={undo}>
           <Icon name="undo" />
         </button>
@@ -75,18 +78,21 @@ export class TwToolbar {
           <Icon name="redo" />
         </button>
         {isEmbedded() ? (
-          <span class="save-state hide-narrow" title="Embedded: the page around the editor keeps the document">
+          <span class="save-state hide-narrow hide-medium" title="Embedded: the page around the editor keeps the document">
             Embedded
           </span>
         ) : (
-          <span class={{ 'save-state': true, 'hide-narrow': true, error: state.saveState === 'error' }} title={`Storage: ${state.storageKind}`}>
+          <span class={{ 'save-state': true, 'hide-narrow': true, 'hide-medium': state.saveState !== 'error', error: state.saveState === 'error' }} title={`Storage: ${state.storageKind}`}>
             {SAVE_LABEL[state.saveState]}
           </span>
         )}
+      </div>,
+      <div class="bar-actions">
         {COLLAB_ENABLED && !isEmbedded() && (
           <button
             class={{ 'bar-btn': true, sharing: state.collabStatus !== 'off' }}
             title={state.collabStatus === 'live' ? `Shared live · ${state.collabPeers.length + 1} here` : state.collabStatus === 'joining' ? 'Joining…' : 'Edit this forest together with others'}
+            aria-label={shareLabel}
             onClick={() => (state.dialog = 'share')}
           >
             {state.collabStatus === 'off' ? (
@@ -99,18 +105,18 @@ export class TwToolbar {
                 ))}
               </span>
             )}
-            <span class="hide-narrow">{state.collabStatus === 'joining' ? 'Joining…' : state.collabStatus === 'live' ? `Live · ${state.collabPeers.length + 1}` : 'Share'}</span>
+            <span class="hide-medium">{shareLabel}</span>
           </button>
         )}
-        <button class="bar-btn" title="See the tree as it ships, without the editor" onClick={() => (state.preview = true)}>
+        <button class="bar-btn" title="See the tree as it ships, without the editor" aria-label="Preview" onClick={() => (state.preview = true)}>
           <Icon name="eye" />
-          <span class="hide-narrow">Preview</span>
+          <span class="hide-medium">Preview</span>
         </button>
-        <button class="bar-btn" onClick={() => (state.dialog = 'import')}>
+        <button class="bar-btn" title="Import a file" aria-label="Import" onClick={() => (state.dialog = 'import')}>
           <Icon name="upload" />
-          <span class="hide-narrow">Import</span>
+          <span class="hide-medium">Import</span>
         </button>
-        <button class="bar-btn primary" onClick={() => (state.dialog = 'export')}>
+        <button class="bar-btn primary" title="Export or download" aria-label="Export" onClick={() => (state.dialog = 'export')}>
           <Icon name="download" />
           <span class="hide-narrow">Export</span>
         </button>

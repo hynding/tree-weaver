@@ -2,6 +2,7 @@ import { Component, Prop, State, h } from '@stencil/core';
 import { COMPONENT_FRAMEWORKS, isNativeFramework, detectFormat, FORMATS, hasDrawing, type ComponentFramework, type ComponentStyling, type FormatId } from '@tree-weaver/formats';
 import { currentTree, pageTree, download, exportComponentCurrent, exportCurrent, exportStorybookCurrent, importText, toast, type ExportOutput } from '../../store/actions';
 import { state } from '../../store/editor';
+import { trapFocus } from '../../utils/modal';
 import { STORYBOOK_IMPORT_ENABLED } from '../../config';
 import { Icon } from '../../utils/icons';
 
@@ -27,8 +28,14 @@ export class TwIoDialog {
 
   private fileInput?: HTMLInputElement;
   private dialogEl?: HTMLElement;
+  private releaseFocus?: () => void;
+
+  disconnectedCallback() {
+    this.releaseFocus?.();
+  }
 
   componentDidLoad() {
+    if (this.dialogEl) this.releaseFocus = trapFocus(this.dialogEl, this.close);
     this.dialogEl?.querySelector<HTMLElement>('button, input, textarea')?.focus();
   }
 
@@ -261,11 +268,7 @@ export class TwIoDialog {
   render() {
     const title = this.mode === 'export' ? 'Download tree data' : 'Upload tree data';
     return (
-      <div
-        class="dialog-backdrop"
-        onClick={(e) => e.target === e.currentTarget && this.close()}
-        onKeyDown={(e) => e.key === 'Escape' && this.close()}
-      >
+      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()}>
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="io-title" ref={(el) => (this.dialogEl = el)}>
           <header>
             <h2 id="io-title">{title}</h2>

@@ -3,6 +3,7 @@ import { DISPLAYS, getDisplay, type DisplayId } from '@tree-weaver/core';
 import { openForestInTab, openTreeInTab, treePage } from '../../store/actions';
 import { state } from '../../store/editor';
 import { isTypingTarget } from '../../utils/shortcuts';
+import { trapFocus } from '../../utils/modal';
 import { DisplayIcon, Icon } from '../../utils/icons';
 
 /** `fit` sizes the page to the window, so the display media queries respond to its real width. */
@@ -19,6 +20,8 @@ export class TwPreview {
   private stage?: HTMLElement;
   private closeBtn?: HTMLButtonElement;
   private observer?: ResizeObserver;
+  private screen?: HTMLElement;
+  private releaseFocus?: () => void;
 
   componentDidLoad() {
     this.observer = new ResizeObserver(([entry]) => {
@@ -26,11 +29,14 @@ export class TwPreview {
       this.stageHeight = entry.contentRect.height;
     });
     if (this.stage) this.observer.observe(this.stage);
+    // Escape is handled by onKey below, so it can skip text fields.
+    if (this.screen) this.releaseFocus = trapFocus(this.screen);
     this.closeBtn?.focus();
   }
 
   disconnectedCallback() {
     this.observer?.disconnect();
+    this.releaseFocus?.();
   }
 
   @Listen('keydown', { target: 'window' })
@@ -72,7 +78,7 @@ export class TwPreview {
     const tree = forest.trees.find((t) => t.id === this.treeId) ?? forest.trees[0];
     const fitLabel = this.stageWidth ? `${Math.round(this.stageWidth)}×${Math.round(this.stageHeight)}` : '';
     return (
-      <div class="preview-screen" role="dialog" aria-modal="true" aria-label={`Preview of ${tree.name}`}>
+      <div class="preview-screen" role="dialog" aria-modal="true" aria-label={`Preview of ${tree.name}`} ref={(el) => (this.screen = el)}>
         <header class="preview-bar">
           <span class="preview-title hide-narrow">
             <Icon name="eye" />
@@ -121,6 +127,7 @@ export class TwPreview {
         <div class={{ 'preview-stage': true, stage: this.size !== 'fit' }} ref={(el) => (this.stage = el)}>
           {this.renderFrame(treePage(tree), `Preview: ${tree.name}`)}
         </div>
+        <span class="focus-guard" tabIndex={0} data-focus-guard />
       </div>
     );
   }
