@@ -1,5 +1,6 @@
 import { Component, State, h } from '@stencil/core';
 import { state } from '../../store/editor';
+import { trapFocus } from '../../utils/modal';
 import { setMyName, startSharing, stopSharing } from '../../store/collab';
 import { Icon } from '../../utils/icons';
 import { PEER_COLORS } from '../../utils/peers';
@@ -10,8 +11,14 @@ export class TwShareDialog {
   @State() copied = false;
 
   private dialogEl?: HTMLElement;
+  private releaseFocus?: () => void;
+
+  disconnectedCallback() {
+    this.releaseFocus?.();
+  }
 
   componentDidLoad() {
+    if (this.dialogEl) this.releaseFocus = trapFocus(this.dialogEl, this.close);
     this.dialogEl?.querySelector<HTMLElement>('input, button.primary')?.focus();
   }
 
@@ -72,7 +79,7 @@ export class TwShareDialog {
   render() {
     const status = state.collabStatus;
     return (
-      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()} onKeyDown={(e) => e.key === 'Escape' && this.close()}>
+      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()}>
         <div class="dialog share-dialog" role="dialog" aria-modal="true" aria-labelledby="share-title" ref={(el) => (this.dialogEl = el)}>
           <header>
             <h2 id="share-title">{status === 'joining' ? 'Joining a shared forest' : 'Share this forest'}</h2>

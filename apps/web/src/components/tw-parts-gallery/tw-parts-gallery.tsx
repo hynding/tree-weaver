@@ -3,6 +3,7 @@ import { findPageLayout, findPart, PAGE_LAYOUTS, PART_SLOTS, partsForSlot, type 
 import { createTree, findNode, isComponentTreeId, renderDocument, type Tree } from '@tree-weaver/core';
 import { addTree, allKits, changePageLayoutAt, currentTree, insertBlueprint, swapPartAt } from '../../store/actions';
 import { state } from '../../store/editor';
+import { trapFocus } from '../../utils/modal';
 import { Icon } from '../../utils/icons';
 
 /** Size each preview is rendered at, scaled down to fit its card. */
@@ -24,6 +25,7 @@ const PREVIEW: Record<'layouts' | PartSlot, { w: number; h: number }> = {
 @Component({ tag: 'tw-parts-gallery' })
 export class TwPartsGallery {
   private dialogEl?: HTMLElement;
+  private releaseFocus?: () => void;
   /** Previews by tab and id, rendered once per dialog with the forest's kits. */
   private previews = new Map<string, string>();
 
@@ -35,10 +37,12 @@ export class TwPartsGallery {
   });
 
   disconnectedCallback() {
+    this.releaseFocus?.();
     this.resize.disconnect();
   }
 
   componentDidLoad() {
+    if (this.dialogEl) this.releaseFocus = trapFocus(this.dialogEl, this.close);
     this.dialogEl?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }
 
@@ -158,7 +162,7 @@ export class TwPartsGallery {
     const tabs = [{ id: 'layouts', label: 'Page layouts' }, ...PART_SLOTS.map((s) => ({ id: s.id, label: s.plural }))];
     const slot = PART_SLOTS.find((s) => s.id === tab);
     return (
-      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()} onKeyDown={(e) => e.key === 'Escape' && this.close()}>
+      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()}>
         <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="parts-title" ref={(el) => (this.dialogEl = el)}>
           <header>
             <h2 id="parts-title">Layouts and parts</h2>

@@ -7,6 +7,7 @@ import { state } from '../../store/editor';
 import { importStories, storybookName } from '../../store/storybook';
 import { isSameOrigin, linkedStylesheets, loadCatalog, storybookBase } from '../../utils/storybook';
 import { canUploadStorybook, filesFromDrop, filesFromInput, filesFromZip, saveUploadedStorybook, type UploadedFile } from '../../utils/storybook-upload';
+import { trapFocus } from '../../utils/modal';
 import { Icon } from '../../utils/icons';
 
 type Stage = 'source' | 'pick' | 'running' | 'done';
@@ -44,8 +45,14 @@ export class TwStorybookImport {
   private folderInput?: HTMLInputElement;
   private zipInput?: HTMLInputElement;
   private dialogEl?: HTMLElement;
+  private releaseFocus?: () => void;
+
+  disconnectedCallback() {
+    this.releaseFocus?.();
+  }
 
   componentDidLoad() {
+    if (this.dialogEl) this.releaseFocus = trapFocus(this.dialogEl, this.close);
     this.dialogEl?.querySelector<HTMLElement>('input, button')?.focus();
   }
 
@@ -438,7 +445,7 @@ export class TwStorybookImport {
 
   render() {
     return (
-      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()} onKeyDown={(e) => e.key === 'Escape' && this.close()}>
+      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()}>
         <div class="dialog storybook-import" role="dialog" aria-modal="true" aria-labelledby="sb-title" ref={(el) => (this.dialogEl = el)}>
           <header>
             <h2 id="sb-title">Import from Storybook</h2>

@@ -54,7 +54,7 @@ textarea {
 tw-app {
   display: grid;
   grid-template-columns: 290px minmax(0, 1fr) 320px;
-  grid-template-rows: 52px minmax(0, 1fr);
+  grid-template-rows: var(--bar-h) minmax(0, 1fr);
   grid-template-areas: 'bar bar bar' 'left canvas right';
   height: 100vh;
   overflow: hidden;
@@ -110,7 +110,7 @@ tw-inspector {
   tw-sidebar,
   tw-inspector {
     position: fixed;
-    top: 52px;
+    top: var(--bar-h);
     bottom: 0;
     width: min(320px, 88vw);
     z-index: 40;
@@ -186,6 +186,12 @@ tw-toolbar {
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
+.bar-input {
+  min-width: 96px;
+}
+.bar-select {
+  min-width: 72px;
+}
 .bar-input,
 .bar-select {
   background: rgba(255, 255, 255, 0.08);
@@ -193,7 +199,6 @@ tw-toolbar {
   border-radius: 6px;
   color: var(--bar-text);
   padding: 4px 8px;
-  min-width: 0;
   max-width: 180px;
 }
 .bar-select option {
@@ -202,6 +207,7 @@ tw-toolbar {
 
 .displays {
   display: flex;
+  flex-shrink: 0;
   gap: 2px;
   background: rgba(255, 255, 255, 0.06);
   border-radius: 8px;
@@ -243,10 +249,12 @@ tw-toolbar {
   }
 }
 
-.bar-actions {
+.bar-actions,
+.bar-history {
   display: flex;
   align-items: center;
   gap: 4px;
+  flex-shrink: 0;
 }
 .bar-btn {
   display: inline-flex;
@@ -288,6 +296,63 @@ tw-toolbar {
 }
 .save-state.error {
   color: #ffb4ab;
+}
+
+/*
+ * The bar keeps every control on screen at any width. Below 1280px labels that an icon or tooltip
+ * already explains are hidden; below 700px the bar takes two rows, with the display buttons and
+ * undo/redo on the second.
+ */
+:root {
+  --bar-h: 52px;
+}
+@media (max-width: 1279px) {
+  .hide-medium {
+    display: none !important;
+  }
+  tw-toolbar {
+    gap: 6px;
+  }
+}
+@media (max-width: 700px) {
+  :root {
+    --bar-h: 92px;
+  }
+  /* Row one: panels, tree picker, actions. A zero-height break, then row two: displays and undo/redo. */
+  tw-toolbar {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 6px;
+    padding: 0 8px;
+  }
+  tw-toolbar::after {
+    content: '';
+    order: 2;
+    flex-basis: 100%;
+    height: 0;
+  }
+  tw-toolbar > .brand {
+    display: none;
+  }
+  tw-toolbar > .bar-field {
+    flex: 1 1 0;
+  }
+  tw-toolbar .bar-select {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  tw-toolbar > .bar-actions {
+    gap: 2px;
+  }
+  tw-toolbar > .displays {
+    order: 3;
+    margin: 0;
+  }
+  tw-toolbar > .bar-history {
+    order: 4;
+    margin-left: auto;
+  }
 }
 
 /* ------------------------------------------------------------ panels */
@@ -1079,6 +1144,13 @@ tw-canvas {
 
 /* --------------------------------------------------------------- preview */
 
+/* An empty stop after the preview frame: Tab out of the frame lands here and wraps to the top. */
+.focus-guard {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
 .preview-screen {
   position: fixed;
   inset: 0;

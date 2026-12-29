@@ -12,6 +12,7 @@ import {
 import { DISPLAYS_LOCKED, ENV_DISPLAYS } from '../../config';
 import { effectiveDisplaySettings, isDisplayFieldLocked, resetDisplaySettings, setDisplaySetting, toast } from '../../store/actions';
 import { state } from '../../store/editor';
+import { trapFocus } from '../../utils/modal';
 import { DisplayIcon, Icon } from '../../utils/icons';
 
 const FIELD_LABEL: Record<DisplayField, string> = { width: 'Width', height: 'Height', breakpoint: 'Breakpoint' };
@@ -22,8 +23,14 @@ export class TwDisplaySettings {
   @State() copied = false;
 
   private dialogEl?: HTMLElement;
+  private releaseFocus?: () => void;
+
+  disconnectedCallback() {
+    this.releaseFocus?.();
+  }
 
   componentDidLoad() {
+    if (this.dialogEl) this.releaseFocus = trapFocus(this.dialogEl, this.close);
     this.dialogEl?.querySelector<HTMLElement>('input:not(:disabled), button')?.focus();
   }
 
@@ -144,7 +151,7 @@ export class TwDisplaySettings {
     void state.displaysVersion;
     const custom = Object.keys(state.displaySettings).length > 0 && !DISPLAYS_LOCKED;
     return (
-      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()} onKeyDown={(e) => e.key === 'Escape' && this.close()}>
+      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()}>
         <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="displays-title" ref={(el) => (this.dialogEl = el)}>
           <header>
             <h2 id="displays-title">Display settings</h2>

@@ -3,6 +3,7 @@ import { STARTERS, type StarterForest } from '@tree-weaver/branches';
 import { renderDocument, type Forest } from '@tree-weaver/core';
 import { newForest, newForestFromStarter } from '../../store/actions';
 import { state } from '../../store/editor';
+import { trapFocus } from '../../utils/modal';
 import { Icon } from '../../utils/icons';
 
 /** Preview size each thumbnail is rendered at (Desktop large), scaled down to fit the card. */
@@ -13,6 +14,7 @@ const THUMB_H = 800;
 @Component({ tag: 'tw-template-gallery' })
 export class TwTemplateGallery {
   private dialogEl?: HTMLElement;
+  private releaseFocus?: () => void;
   /** Thumbnails are rendered once per dialog: the starters are fixed. */
   private previews = new Map<string, { forest: Forest; html: string }>();
 
@@ -28,10 +30,12 @@ export class TwTemplateGallery {
   });
 
   disconnectedCallback() {
+    this.releaseFocus?.();
     this.resize.disconnect();
   }
 
   componentDidLoad() {
+    if (this.dialogEl) this.releaseFocus = trapFocus(this.dialogEl, this.close);
     this.dialogEl?.querySelector<HTMLElement>('.gallery-card button')?.focus();
   }
 
@@ -74,7 +78,7 @@ export class TwTemplateGallery {
 
   render() {
     return (
-      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()} onKeyDown={(e) => e.key === 'Escape' && this.close()}>
+      <div class="dialog-backdrop" onClick={(e) => e.target === e.currentTarget && this.close()}>
         <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="gallery-title" ref={(el) => (this.dialogEl = el)}>
           <header>
             <h2 id="gallery-title">New forest</h2>
